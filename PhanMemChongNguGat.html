@@ -156,7 +156,6 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--text)}
         <span class="chip" id="chipHead">Hướng đầu: —</span>
         <span class="chip" id="chipTilt">Tư thế: —</span>
         <span class="chip" id="chipBelt">Dây an toàn: —</span>
-        <span class="chip" id="chipFire">Cháy: —</span>
         <span class="chip" id="chipChild">Trẻ em: —</span>
         <span class="chip" id="chipFace">AI: chưa bật</span>
       </div>
@@ -181,7 +180,6 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--text)}
     <div class="panel" style="margin-top:14px">
       <h3>Giám sát mở rộng <small>— camera AI thông minh cho xe</small></h3>
       <div class="checks" style="flex-wrap:wrap;gap:12px">
-        <label><input type="checkbox" id="cFire" checked> Phát hiện cháy/khói trên xe</label>
         <label><input type="checkbox" id="cChild" checked> Trẻ nhỏ ngồi lâu trong xe</label>
       </div>
       <label style="display:block;font-size:13px;color:var(--mut);margin:10px 0 2px">Trẻ ngồi quá lâu thì cảnh báo: <span class="val" id="vChild">5 phút</span></label>
@@ -192,21 +190,7 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--text)}
         <option value="ard">Từ mạch Arduino / cảm biến xe</option>
         <option value="off">Tắt</option>
       </select>
-      <label style="display:block;font-size:13px;color:var(--mut);margin:10px 0 4px">Độ nhạy phát hiện cháy</label>
-      <select id="fireSens" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font:inherit;font-size:13px">
-        <option value="thap">Thấp — chỉ báo khi lửa lớn (ít báo nhầm dưới đèn vàng)</option>
-        <option value="trungbinh">Trung bình — khuyên dùng</option>
-        <option value="cao">Cao — bắt cả ngọn lửa nhỏ như bật lửa</option>
-      </select>
-      <label>Mô hình AI cháy/khói riêng (nâng cao — tùy chọn)</label>
-      <div class="tg-row"><input type="text" id="fireTM" placeholder="Link Teachable Machine (…/model.json)" style="flex:1">
-      <button class="ghost" id="tmHelp" style="padding:8px 12px">Cách làm</button></div>
-      <ol id="tmHelpBox" style="display:none;font-size:13px;color:var(--mut);line-height:1.6;margin:8px 0 0;padding-left:20px">
-        <li>Vào <b>teachablemachine.withgoogle.com</b> → Image Project → Standard.</li>
-        <li>Chép 20-30 ảnh lửa/khói (Google Images) vào lớp "Fire", 20-30 ảnh xe/room bình thường vào lớp "Normal".</li>
-        <li>Bấm Train → Export Model → Upload to cloud → copy link <b>…/model.json</b> dán vào ô trên.</li>
-        <li>Bấm tải lại trang — chip "Cháy" sẽ hiện "AI riêng sẵn sàng ✓". Đây chính là điểm cộng lớn khi báo cáo: bạn đã TỰ HUẤN LUYỆN mô hình AI cho riêng đề tài!</li>
-      </ol>
+      <p class="note" style="margin-top:6px">Phát hiện cháy/khói giờ do cảm biến phần cứng đảm nhiệm: <b>KY-026</b> (lửa) và <b>MQ-2</b> (khói) nối với mạch ESP32 — chính xác hơn AI camera và hoạt động cả khi camera bị che.</p>
       <button class="ghost" id="parkBtn" style="width:100%;margin-top:10px">Chế độ đỗ xe — tôi đã rời xe</button>
       <p class="note">Chế độ đỗ xe: nếu vẫn phát hiện người ngồi trong xe quá 20 giây, LÊ PHONG sẽ hú còi và gửi cảnh báo khẩn cấp về Telegram — chống bỏ quên trẻ em trên xe.</p>
     </div>
@@ -231,6 +215,18 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--text)}
       <div class="stat"><b id="stAlerts">0</b><span>Cảnh báo ngủ gật</span></div>
       <div class="stat"><b id="stYawn">0</b><span>Số lần ngáp</span></div>
       <div class="stat"><b id="stMax">0,0s</b><span>Nhắm mắt lâu nhất</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>Cảm biến xe <small id="hwState">— chưa nối mạch</small></h3>
+      <div class="stats">
+        <div class="stat"><b id="hwTemp">—</b><span>Nhiệt độ trong xe</span></div>
+        <div class="stat"><b id="hwHumi">—</b><span>Độ ẩm trong xe</span></div>
+        <div class="stat"><b id="hwSmoke">—</b><span>Khói / khí cháy (MQ-2)</span></div>
+        <div class="stat"><b id="hwFlame">—</b><span>Lửa (KY-026)</span></div>
+        <div class="stat"><b id="hwPir">—</b><span>Người / chuyển động</span></div>
+      </div>
+      <p class="note" id="hwNote">Cắm mạch ESP32 vào cổng USB rồi bấm "Nối mạch" trong phần Tiện ích. Khi chưa nối mạch, các ô hiển thị "—".</p>
     </div>
 
     <div class="panel">
@@ -369,9 +365,11 @@ const saveCfg = () => { try { localStorage.setItem("dg_cfg", JSON.stringify(cfg)
   fatigue:0, gaugeVal:0, level:"SAFE", dangerActive:false, snoozeUntil:0,
   lastVoice:{danger:0,warn:0,distract:0}, lastTG:0, lastAlarmStep:0,
   demo:null, demoUntil:0, lost:0, restReminded:false, firstFrame:false,
-  lost:0, restReminded:false, firstFrame:false, lastResultAt:0, errCount:0,
+  lost:0, restReminded:false, firstFrame:false, lastResultAt:0, errCount:0, videoOnlyMode:false,
+  cabinTemp:0, tempAlerted:false, hwPir:false, hwState:"—", hwSmokeAlarm:false, hwFlameAlarm:false, hwSmoke:0,
+  hwFlameSil:0, hwSmokeSil:0, tempSil:0, childSil:0,
   recovering:false, recoverTries:0, userPaused:false, lastVideoFrame:0, rafCount:0,
-  tiltDeg:0, tiltStart:0, tiltActive:false, faceGoneAt:0, faintArmed:false, faintFired:false,
+  tiltDeg:0, tiltStart:0, tiltActive:false, faceGoneAt:0, faintArmed:false, faintFired:false, goneAfterTilt:false, stableSince:0,
   mouthSkewSamples:[], skewStart:0, skewActive:false, skFired:false, skewCal:0, skewCalN:0,
   sparkData:[], sparkLast:0,
   earBuf:[], earHold:0, closedStreak:0, openStreak:0, medEar:0, closedAcc:0, openedAt:0,
@@ -379,7 +377,7 @@ const saveCfg = () => { try { localStorage.setItem("dg_cfg", JSON.stringify(cfg)
   fireModel:null, fireModelLoading:false, fireScores:[], fireFired:false,
   fireAI:null, tmModel:null, tmLabels:[], fireAiHit:0, fireAiLabel:"",
   beltOn:false, beltSimClicks:0,
-  childPresent:false, childSince:0, childAlerted:false, childSeenAt:0,
+  paxPresent:false, paxSince:0, paxSeenAt:0, paxAlerted:false, passengers:0, childFeature:false, lastSeen:null,
   parkMode:false, parkSince:0, parkAlerted:false,
   calCollect:null, events:[]
 };
@@ -486,19 +484,109 @@ function openZalo(){
   S.pendingZalo=null;
 }
 
-// ---------- Arduino (Web Serial) ----------
-let writer=null;
-$("ardBtn").addEventListener("click", async ()=>{
-  if(!("serial" in navigator)){ toast("Máy này chưa hỗ trợ — cần trình duyệt Chrome trên máy tính Windows."); return; }
+// ---------- ESP32 (Web Serial): điều khiển + ĐỌC cảm biến 2 chiều ----------
+let serialPort=null, serialWriter=null, serialReader=null, serialBuf="";
+let hwConnected=false, hwLastData=0;
+
+function hwUI(connected){
+  hwConnected=connected;
+  $("ardChip").textContent=connected?"Mạch: đã nối (ESP32)":"Mạch: chưa nối";
+  $("hwState").textContent=connected?"— đang nhận dữ liệu":"— chưa nối mạch";
+  if(!connected){
+    ["hwTemp","hwHumi","hwSmoke","hwFlame","hwPir"].forEach(id=>{ $(id).textContent="—"; $(id).style.color=""; });
+  }
+}
+async function serialConnect(){
+  if(!("serial" in navigator)){ toast("Máy này chưa hỗ trợ — cần Chrome trên máy tính Windows."); return; }
   try{
-    const port=await navigator.serial.requestPort();
-    await port.open({baudRate:9600});
-    writer=port.writable.getWriter();
-    $("ardChip").textContent="Mạch báo động: đã nối";
-    toast("Đã nối mạch Arduino. Chuông ngoài sẽ kêu khi có cảnh báo.");
+    serialPort=await navigator.serial.requestPort();
+    await serialPort.open({baudRate:115200});
+    serialWriter=serialPort.writable.getWriter();
+    hwUI(true);
+    toast("Đã nối ESP32. Bảng Cảm biến xe sẽ cập nhật số liệu thật.");
+    readSerialLoop();
   }catch(e){ toast("Không nối được mạch: "+(e.message||e)); }
-});
-const ardu=(w)=>{ if(writer){ try{ writer.write(new TextEncoder().encode(w)); }catch(e){} } };
+}
+async function readSerialLoop(){
+  const dec=new TextDecoderStream();
+  serialPort.readable.pipeTo(dec.writable).catch(()=>{});
+  serialReader=dec.readable.getReader();
+  try{
+    while(true){
+      const {value,done}=await serialReader.read();
+      if(done) break;
+      serialBuf+=value;
+      let idx;
+      while((idx=serialBuf.indexOf("\n"))>=0){
+        const line=serialBuf.slice(0,idx).trim();
+        serialBuf=serialBuf.slice(idx+1);
+        if(line) parseHwLine(line);
+      }
+    }
+  }catch(e){}
+  // mất kết nối
+  if(hwConnected){ hwUI(false); toast("Mạch đã ngắt kết nối."); }
+}
+function parseHwLine(line){
+  hwLastData=Date.now();
+  try{
+    const d=JSON.parse(line);
+    // cập nhật bảng cảm biến
+    if(typeof d.temp==="number"){
+      $("hwTemp").textContent=d.temp.toFixed(1)+"°C";
+      $("hwTemp").style.color=d.temp>=45?"#FF4D4D":d.temp>=38?"#FFB300":"#2FD68C";
+      S.cabinTemp=d.temp;
+      // cảnh báo nhiệt độ cao (chức năng bảo vệ trẻ em) — tôn trọng im lặng người dùng
+      if(d.temp>=50&&!S.tempAlerted&&(!S.tempSil||Date.now()>S.tempSil)){
+        S.tempAlerted=true;
+        childAlarm("NHIỆT ĐỘ TRONG XE ĐÃ "+d.temp.toFixed(0)+"°C — NGUY HIỂM! Tôi sẽ tiếp tục cảnh báo và thông báo cho người thân — cần mở cửa/điều hòa và kiểm tra người trong xe ngay!");
+      }
+      if(d.temp<45) S.tempAlerted=false;
+    }
+    if(typeof d.humi==="number"){
+      $("hwHumi").textContent=d.humi.toFixed(0)+"%";
+      $("hwHumi").style.color=(d.humi>=80||d.humi<=30)?"#FFB300":"#2FD68C";
+    }
+    if(typeof d.smoke==="number"){
+      $("hwSmoke").textContent=d.smoke+"%";
+      $("hwSmoke").style.color=d.smoke>=60?"#FF4D4D":d.smoke>=35?"#FFB300":"#2FD68C";
+      S.hwSmoke=d.smoke;
+      // MQ-2: khói cao → cảnh báo CHÁY (kênh riêng, tôn trọng im lặng)
+      const smokeAlarmNow=d.smoke>=70;
+      if(smokeAlarmNow&&!S.hwSmokeAlarm&&(!S.hwSmokeSil||Date.now()>S.hwSmokeSil)){
+        S.hwSmokeAlarm=true;
+        fireAlarm("CẢNH BÁO KHÓI!", "Có khói/khí cháy nồng độ "+d.smoke+"%! Tôi sẽ kiểm tra khu vực này và dập lửa nếu thấy lửa. Vui lòng giữ bình tĩnh!");
+        addLog("CẢNH BÁO KHÓI (MQ-2)","Nồng độ khí cháy: "+d.smoke+"% — vượt ngưỡng 70%", snapshot());
+      }
+      if(!smokeAlarmNow) S.hwSmokeAlarm=false; // dưới ngưỡng → cho phép báo lần sau
+    }
+    if(typeof d.flame==="boolean"){
+      $("hwFlame").textContent=d.flame?"PHÁT HIỆN LỬA!":"không có";
+      $("hwFlame").style.color=d.flame?"#FF4D4D":"#2FD68C";
+      if(d.flame&&!S.hwFlameAlarm&&(!S.hwFlameSil||Date.now()>S.hwFlameSil)){
+        S.hwFlameAlarm=true;
+        fireAlarm("CẢNH BÁO CHÁY!", "Có lửa! Tôi sẽ kiểm tra và dập lửa ngay. Vui lòng giữ bình tĩnh!");
+        addLog("CẢNH BÁO LỬA (KY-026)","Cảm biến lửa báo có ngọn lửa trực tiếp", snapshot());
+      }
+      if(!d.flame) S.hwFlameAlarm=false;
+    }
+    if(typeof d.pir==="boolean"){
+      $("hwPir").textContent=d.pir?"có người/chuyển động":"trống";
+      $("hwPir").style.color=d.pir?"#FFB300":"#2FD68C";
+      S.hwPir=d.pir;
+    }
+    if(d.state){ $("hwState").textContent="— chế độ: "+d.state; }
+  }catch(e){ /* dòng không phải JSON — bỏ qua */ }
+}
+async function hwSend(text){
+  if(!serialWriter) return;
+  try{ await serialWriter.write(new TextEncoder().encode(text)); }catch(e){}
+}
+// lệnh điều khiển từ phần mềm → mạch (giữ tương thích ardu cũ)
+const ardu=(w)=>{
+  if(!hwConnected) return; // chưa nối mạch: bỏ qua, phần mềm vẫn chạy đầy đủ
+  hwSend(w==="A"?"ALARM\n":w==="S"?"SILENT\n":"B\n");
+};
 
 $("zaloBtn").addEventListener("click",openZalo);
 
@@ -651,46 +739,68 @@ $("calibBtn").addEventListener("click", async ()=>{
   } finally { overlay.classList.remove("show"); }
 });
 
-// ---------- TRẺ EM + DÂY AN TOÀN + CHẾ ĐỘ ĐỖ XE ----------
+// ---------- TRẺ EM / HÀNH KHÁCH + DÂY AN TOÀN + CHẾ ĐỘ ĐỖ XE ----------
+/* Phân biệt NGƯỜI LÁI và HÀNH KHÁCH:
+   - Người lái = khuôn mặt LỚN NHẤT + gần TRUNG TÂM khung (camera đặt hướng tài xế)
+   - Hành khách = mọi khuôn mặt còn lại
+   Chỉ cần có hành khách (>=2 mặt) mới đếm thời gian "ngồi trong xe" — người lái một mình
+   KHÔNG BỊ đếm, hết cảnh báo nhầm sau 5 phút. Kích thước mặt chỉ dùng như DẤU HIỆU THAM
+   KHẢO ("có thể có trẻ em"), không suy luận tuổi chỉ qua kích thước. */
 function extendedWatch(res, now){
-  // ---- phát hiện trẻ nhỏ (dùng AI khuôn mặt + tỉ lệ khuôn mặt to/nhỏ) ----
-  const faces=res.multiFaceLandmarks?res.multiFaceLandmarks.length:0;
-  let smallFace=false;
-  if(res.multiFaceLandmarks&&res.multiFaceLandmarks.length){
-    for(const lm of res.multiFaceLandmarks){
-      const fw=Math.abs(lm[454].x-lm[234].x);
-      const fh=Math.abs(lm[152].y-lm[10].y);
-      const rel=Math.sqrt(fw*fh); // kích thước khuôn mặt tương đối
-      if(rel>0.02&&rel<0.09) smallFace=true; // khuôn mặt vừa/nhỏ trong khung rộng = có thể trẻ em
+  const faces=res.multiFaceLandmarks?res.multiFaceLandmarks:[];
+  const n=faces.length;
+
+  // chọn người lái: mặt to nhất nằm gần tâm khung
+  let driverIdx=-1, driverScore=-1;
+  faces.forEach((lm,i)=>{
+    const fw=Math.abs(lm[454].x-lm[234].x), fh=Math.abs(lm[152].y-lm[10].y);
+    const size=Math.sqrt(fw*fh);
+    const cx=(lm[234].x+lm[454].x)/2, cy=(lm[10].y+lm[152].y)/2;
+    const centerDist=Math.hypot(cx-0.5, cy-0.45);
+    const score=size*(1.4-centerDist);
+    if(score>driverScore){ driverScore=score; driverIdx=i; }
+  });
+
+  // hành khách = số mặt trừ người lái
+  S.passengers=Math.max(0, n-1);
+  const hasPax=S.passengers>=1;
+  if(n>0) S.paxSeenAt=now;
+
+  // dấu hiệu "có thể có trẻ em": hành khách có mặt nhỏ hơn rõ so với người lái
+  if(hasPax&&driverIdx>=0){
+    const dlm=faces[driverIdx];
+    const dSize=Math.sqrt(Math.abs(dlm[454].x-dlm[234].x)*Math.abs(dlm[152].y-dlm[10].y));
+    let childLike=0;
+    faces.forEach((lm,i)=>{
+      if(i===driverIdx) return;
+      const s=Math.sqrt(Math.abs(lm[454].x-lm[234].x)*Math.abs(lm[152].y-lm[10].y));
+      if(s<dSize*0.8) childLike++;
+    });
+    S.childFeature=childLike>0;
+  } else S.childFeature=false;
+
+  // ---- đếm thời gian hành khách ngồi trong xe ----
+  if(hasPax&&!S.paxPresent){ S.paxPresent=true; S.paxSince=now; S.paxAlerted=false; }
+  if(!hasPax) S.paxPresent=false;
+  chip("chipChild",
+    hasPax?(S.passengers+" hành khách · "+Math.floor((now-S.paxSince)/1000)+"s"+(S.childFeature?" · có thể có trẻ em":"")):"Chỉ tài xế / trống",
+    hasPax?"warn":"on");
+      if(cfg.child&&S.paxPresent&&!S.paxAlerted&&(now-S.paxSince)>=cfg.childMin*60000){
+      S.paxAlerted=true;
+      childAlarm("Hành khách đã ngồi trong xe quá "+cfg.childMin+" phút"+(S.childFeature?" — có dấu hiệu trẻ nhỏ, tôi sẽ nhắc bạn kiểm tra ghế sau!":". Tôi nhắc bạn kiểm tra hành khách trong xe!"));
     }
-  }
-  // và khuôn mặt nhắm mắt lâu (ngủ) → có thể trẻ ngủ trong xe
-  const dets=faces>0;
-  if(dets){ S.childSeenAt=now; }
-  if(dets&&!S.childPresent){ S.childPresent=true; S.childSince=now; S.childAlerted=false; }
-  if(!dets) S.childPresent=false;
-  chip("chipChild", S.childPresent?("Ngồi trong xe: "+Math.floor((now-S.childSince)/1000)+"s"):"Không thấy người", S.childPresent?"warn":"on");
-  if(cfg.child&&S.childPresent&&!S.childAlerted&&(now-S.childSince)>=cfg.childMin*60000){
-    S.childAlerted=true;
-    childAlarm("Phát hiện có người (có thể là trẻ nhỏ) ngồi trong xe đã "+cfg.childMin+" phút!");
-  }
-  // dây an toàn: chế độ sim hoặc từ Arduino
-  if(cfg.beltMode==="sim"){
-    // người dùng bấm chip để giả lập tháo dây
-  }
-  if(cfg.beltMode==="ard"&&!S.beltOn&&S.started){
-    // Arduino sẽ gửi "B" (belt off) — xử lý ở hàm đọc serial
-  }
+
+  // dây an toàn (mô phỏng hoặc từ Arduino)
   if((cfg.beltMode==="sim"&&S.beltOn)||(cfg.beltMode==="ard"&&S.beltOn)){
     beltAlarm();
   }
 
   // ---- chế độ đỗ xe: chống bỏ quên trẻ em ----
-  if(S.parkMode&&!S.parkAlerted&&dets&&(now-S.parkSince)>=20000){
+  if(S.parkMode&&!S.parkAlerted&&n>0&&(now-S.parkSince)>=20000){
     S.parkAlerted=true;
-    childAlarm("CHẾ ĐỘ ĐỖ XE: Vẫn còn NGƯỜI trong xe sau khi bạn rời đi! Có thể có trẻ em bị bỏ quên — kiểm tra ngay!");
+    childAlarm("CHẾ ĐỘ ĐỖ XE: Vẫn còn người trong xe! Tôi sẽ báo động liên tục và thông báo cho người thân đến kiểm tra ngay!");
   }
-  if(!dets&&S.parkMode&&!S.parkAlerted) S.parkSince=now; // đặt lại nếu không thấy ai
+  if(n===0&&S.parkMode&&!S.parkAlerted) S.parkSince=now;
 }
 function childAlarm(reason){
   S.alerts++;
@@ -731,12 +841,16 @@ $("parkBtn").addEventListener("click",()=>{
     $("parkBtn").textContent="ĐANG Ở CHẾ ĐỘ ĐỖ XE — bấm để tắt";
     speak("Đã bật chế độ đỗ xe. Nếu còn người trong xe, tôi sẽ báo động.");
     toast("Chế độ đỗ xe BẬT: rời xe đi, nếu còn người trong xe quá 20 giây sẽ hú còi.");
+    hwSend("PARK ON\n"); // mạch nhớ lệnh — rút USB vẫn canh xe được
   }else{
     $("parkBtn").classList.remove("danger-on");
     $("parkBtn").textContent="Chế độ đỗ xe — tôi đã rời xe";
     toast("Đã tắt chế độ đỗ xe.");
+    hwSend("PARK OFF\n");
   }
 });
+// nút nối mạch ESP32
+$("ardBtn").addEventListener("click", serialConnect);
 // ---------- điều khiển camera ----------
 $("startBtn").addEventListener("click", startAll);
 $("pauseBtn").addEventListener("click", pauseAll);
@@ -752,8 +866,15 @@ async function startAll(){
   }
   if(!faceMesh){
     faceMesh=new FaceMesh({locateFile:f=>CDN_BASE+f});
-    faceMesh.setOptions({maxNumFaces:1, refineLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
+    faceMesh.setOptions({maxNumFaces:4, refineLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
     faceMesh.onResults(onResults);
+  }
+  if(S.videoOnlyMode){
+    // đang ở chế độ không camera AI: chỉ cần chuẩn bị kênh mạch, không mở camera
+    $("camHint").classList.add("hide");
+    toast("Chế độ không camera AI: hãy bấm 'Nối mạch' để giám sát cảm biến xe.");
+    $("startBtn").disabled=false;
+    return;
   }
   try{
     if(video.srcObject){ video.srcObject.getTracks().forEach(t=>{try{t.stop()}catch(e){}}); video.srcObject=null; }
@@ -768,7 +889,6 @@ async function startAll(){
     $("pauseBtn").disabled=false; $("calibBtn").disabled=false; $("fsBtn").disabled=false;
     $("startBtn").textContent="Đang giám sát…";
     speak("Lê Phong đã sẵn sàng. Chúc bạn lái xe an toàn.");
-    loadFireModel();
     aiLoop();
   }catch(e){
     toast("Không bật được camera: "+(e.message||e));
@@ -786,11 +906,46 @@ function pauseAll(){
   setLevel("SAFE");
 }
 // Vòng AI: chế độ nhẹ chạy ~10 lần/giây, máy yếu không quá tải
+let webglReloads=0;
+try{ webglReloads=parseInt(sessionStorage.getItem("dg_wgl")||"0"); }catch(e){}
+function webglFail(){
+  if(S.running){ S.running=false; stopSpeak(); alarmStop();
+    if(S.dangerActive){ S.dangerActive=false; $("dangerOverlay").classList.remove("show"); ardu("S"); } }
+  webglReloads++;
+  try{ sessionStorage.setItem("dg_wgl", String(webglReloads)); }catch(e){}
+  if(webglReloads<=2){
+    toast("Lỗi đồ họa (WebGL) — đang tự tải lại trang để phục hồi…");
+    setTimeout(()=>location.reload(),1500);
+  }else{
+    // Hết cứu trợ: chuyển sang CHẾ ĐỘ KHÔNG HÌNH ẢNH — vẫn giám sát mạch + cảnh báo, tắt AI camera
+    S.videoOnlyMode=true;
+    try{ if(video.srcObject){ video.srcObject.getTracks().forEach(t=>{try{t.stop()}catch(e){}}); video.srcObject=null; } }catch(e){}
+    octx.clearRect(0,0,ov.width,ov.height);
+    const wrap=video.parentElement;
+    let notice=document.getElementById("noAiNotice");
+    if(!notice){
+      notice=document.createElement("div");
+      notice.id="noAiNotice";
+      notice.style.cssText="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(6,9,13,.85);padding:24px;text-align:center;z-index:5";
+      notice.innerHTML="<div style='font-size:30px'>⚠</div><div style='color:#FFB300;font-weight:800;font-size:17px'>CHẾ ĐỘ KHÔNG CAMERA AI</div>"+
+        "<div style='color:#8CA0B5;font-size:13.5px;max-width:44ch;line-height:1.6'>Card đồ họa của máy đang không chạy được bộ AI khuôn mặt (lỗi WebGL).<br>"+
+        "Phần mềm vẫn hoạt động đầy đủ phần <b>cảm biến xe</b>: khói MQ-2, lửa KY-026, người trong xe, nhiệt độ — cảnh báo cháy vẫn kêu bình thường.<br>"+
+        "Muốn bật lại AI: gõ chrome://settings/system vào Chrome → bật 'Sử dụng tăng tốc phần cứng' → Chạy lại, hoặc cập nhật driver card đồ họa.</div>";
+      wrap.appendChild(notice);
+    }
+    $("camHint").classList.add("hide");
+    $("pauseBtn").disabled=true; $("calibBtn").disabled=true; $("fsBtn").disabled=true;
+    S.fatigue=0; setLevel("SAFE");
+    toast("Chuyển sang chế độ không camera AI — cảm biến xe vẫn giám sát bình thường.");
+  }
+}
 async function aiLoop(){
   if(!S.running) return;
   const t0=performance.now();
   try{ await faceMesh.send({image:video}); S.errCount=0; S.lastResultAt=Date.now(); }
   catch(e){
+    const msg=String((e&&e.message)||e);
+    if(msg.indexOf("WebGL")>=0||msg.indexOf("webgl")>=0){ webglFail(); return; }
     S.errCount=(S.errCount||0)+1;
     if(S.errCount>15){ autoRecover("Bộ AI gặp lỗi liên tục."); return; }
   }
@@ -803,7 +958,7 @@ async function aiLoop(){
 function onResults(res){
   if(!S.running) return;
   S.lastResultAt=Date.now(); S.errCount=0;
-  if(!S.firstFrame){ S.firstFrame=true; $("startBtn").textContent="Đang giám sát…"; }
+  if(!S.firstFrame){ S.firstFrame=true; $("startBtn").textContent="Đang giám sát…"; try{ sessionStorage.removeItem("dg_wgl"); }catch(e){} }
   const now=Date.now();
   const W=video.videoWidth||640, H=video.videoHeight||360;
   if(ov.width!==W||ov.height!==H){ ov.width=W; ov.height=H; }
@@ -813,18 +968,32 @@ function onResults(res){
     S.lost++;
     drawOverlay(null,W,H);
     chip("chipFace","AI: mất dấu khuôn mặt","warn");
-    // mặt biến mất đột ngột khi đang giám sát → nghi ngất xỉu (gục xuống khỏi camera)
-    if(S.started && S.lost===1) S.faceGoneAt=now;
-    if(S.started && S.lost>0 && (now-S.faceGoneAt)>=1500 && !S.faintFired && !S.faintArmed){
-      S.faintArmed=true;
-      enterFaint("Khuôn mặt rời khỏi camera một cách ĐỘT NGỘT — có thể tài xế đã gục xuống. Hãy kiểm tra ngay!");
+    // NGẤT XỈU: chỉ báo khi có NHIỀU DẤU HIỆU ĐỒNG THỜI, tránh báo nhầm khi cúi/qua đầu
+    // 1) mặt TỪNG có mặt rõ (đang giám sát thật), 2) tư thế ĐÃ GỤC/NHIÊNG trước khi mất dấu,
+    // 3) mất dấu ĐỘT NGỘT trong khi đang giám sát, 4) đây không phải lần đầu khởi động
+    if(S.started && S.lost===1){
+      S.faceGoneAt=now;
+      // ghi lại tư thế ngay trước khi mất dấu
+      S.goneAfterTilt=S.tiltActive; // đang gục/nghiêng?
     }
-    if(S.faintArmed && S.lost>150) { S.faintArmed=false; S.faintFired=false; exitDanger(); } // ~5s vẫn không thấy ai: người dùng đã rời chỗ, tắt báo
+    const lostSec=(now-S.faceGoneAt)/1000;
+      if(S.started && S.lost>0 && (now-S.faceGoneAt)>=1500 && !S.faintFired && !S.faintArmed){
+      // đủ điều kiện nghi ngất: gục trước khi biến mất, hoặc biến mất sau khi đã giám sát ổn định lâu
+      const stable=S.stableSince&&(now-S.stableSince)>30000; // đã theo dõi tốt >30s
+      if(S.goneAfterTilt||stable){
+        S.faintArmed=true;
+        enterFaint("Tôi phát hiện dấu hiệu NGẤT XỨU! Tôi sẽ kêu cứu liên tục và thông báo cho người thân ngay bây giờ!");
+      }
+      // nếu không: có thể tài xế chủ động rời chỗ (không gục, mới bật) → KHÔNG báo
+    }
+    if(S.faintArmed && S.lost>150) { S.faintArmed=false; S.faintFired=false; exitDanger(); } // ~5s: người dùng rời chỗ thật → tắt báo
     resetTimers(now);
     if(S.lost>90){ if(S.level!=="SAFE") setLevel("SAFE"); }
     return;
   }
-  S.lost=0; S.faceGoneAt=0;
+  S.lost=0; S.faceGoneAt=0; S.goneAfterTilt=false;
+  // theo dõi thời gian giám sát ổn định liên tục (mặt luôn thấy rõ)
+  if(!S.stableSince) S.stableSince=now;
   if(S.faintArmed){ S.faintArmed=false; exitDanger(); }
   S.faintFired=false;
   // chip AI cập nhật sau khi đo chất lượng khung hình
@@ -973,133 +1142,9 @@ function onResults(res){
   // ---------- giám sát mở rộng (camera AI thông minh) ----------
   extendedWatch(res, now);
 }
-
-// ---------- CHÁY / KHÓI — 3 tầng: màu + nhấp nháy + AI học sâu ----------
-function loadScript(src){
-  return new Promise((res,rej)=>{
-    const s=document.createElement("script");
-    s.src=src; s.onload=res; s.onerror=rej;
-    document.head.appendChild(s);
-  });
-}
-async function loadFireModel(){
-  // Tầng AI 1: mô hình tự huấn luyện bằng Teachable Machine (người dùng dán link) — ưu tiên cao nhất
-  if(cfg.fireTM){
-    try{
-      if(!window.tf) await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js");
-      S.tmModel=await tf.loadLayersModel(cfg.fireTM+"model.json");
-      S.tmLabels=[];
-      try{
-        const meta=await (await fetch(cfg.fireTM+"metadata.json")).json();
-        S.tmLabels=(meta.labels||[]).map(s=>String(s).toLowerCase());
-      }catch(e){}
-      chip("chipFire","Cháy: AI riêng sẵn sàng ✓","on");
-      return;
-    }catch(e){ chip("chipFire","Cháy: AI riêng lỗi — dùng cách thường","warn"); }
-  }
-  // Tầng AI 2: MobileNet — nhận diện NGUỒN lửa (nến, bật lửa, đuốc...) qua tên vật thể
-  try{
-    if(!window.tf) await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js");
-    await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js");
-    S.fireAI=await mobilenet.load({version:2, alpha:1.0});
-    chip("chipFire","Cháy: quét (AI nguồn lửa ✓)","on");
-  }catch(e){
-    chip("chipFire","Cháy: quét (phân tích màu)","warn");
-  }
-}
-async function aiFireClassify(){
-  if(!video.videoWidth) return;
-  try{
-    const c=document.createElement("canvas"); c.width=224; c.height=224;
-    const x=c.getContext("2d");
-    x.drawImage(video,0,0,224,224);
-    if(S.tmModel){
-      const t=tf.tidy(()=>{
-        const img=tf.browser.fromPixels(c).toFloat();
-        return img.div(127.5).sub(1).expandDims(0);
-      });
-      const p=S.tmModel.predict(t); const d=await p.data(); t.dispose(); p.dispose();
-      let best=-1, bestP=0;
-      d.forEach((v,i)=>{ if(v>bestP){ bestP=v; best=i; } });
-      const label=S.tmLabels[best]||("lớp "+best);
-      const danger=S.tmLabels.some(l=>l.indexOf("fire")>=0||l.indexOf("smoke")>=0||l.indexOf("cháy")>=0||l.indexOf("khói")>=0);
-      if(danger&&bestP>0.6){ S.fireAiHit=Date.now(); S.fireAiLabel=label+" "+Math.round(bestP*100)+"%"; }
-    }else if(S.fireAI){
-      const r=await S.fireAI.classify(c);
-      const top=r[0];
-      const fireSrc=top.className.indexOf("candle")>=0||top.className.indexOf("torch")>=0||top.className.indexOf("lighter")>=0;
-      if(fireSrc&&top.probability>0.25){ S.fireAiHit=Date.now(); S.fireAiLabel=top.className.split(",")[0]+" "+Math.round(top.probability*100)+"%"; }
-    }
-  }catch(e){}
-}
-function fireHeuristic(data){
-  // phân tích màu: đếm tỉ lệ pixel có màu lửa (cam/đỏ/vàng sáng)
-  let fire=0,total=0;
-  for(let i=0;i<data.length;i+=12){
-    const r=data[i],g=data[i+1],b=data[i+2];
-    total++;
-    if(r>120&&r>b+40&&g>35&&g<r*0.95&&b<r*0.8) fire++;
-  }
-  return fire/Math.max(total,1);
-}
-// vị trí trung tâm vùng màu lửa — để theo dõi chuyển động (lửa lay, đèn vàng đứng im)
-function fireCenter(data,W,H){
-  let sx=0,sy=0,n=0;
-  for(let py=0;py<H;py+=3){
-    for(let px=0;px<W;px+=3){
-      const i=(py*W+px)*4;
-      const r=data[i],g=data[i+1],b=data[i+2];
-      if(r>120&&r>b+40&&g>35&&g<r*0.95&&b<r*0.8){ sx+=px; sy+=py; n++; }
-    }
-  }
-  if(n<6) return null;
-  return {x:sx/n, y:sy/n};
-}
-const FIRE_SENS={ cao:0.015, trungbinh:0.035, thap:0.08 };
-let fireDetectBusy=false;
-let firePrev=null;
-let fireScanCount=0;
-async function checkFire(now){
-  if(!cfg.fire||S.demo||fireDetectBusy||!video.videoWidth) return;
-  fireDetectBusy=true;
-  try{
-    const c=document.createElement("canvas"); c.width=160; c.height=90;
-    const x=c.getContext("2d",{willReadFrequently:true});
-    x.translate(160,0); x.scale(-1,1);
-    x.drawImage(video,0,0,160,90);
-    const d=x.getImageData(0,0,160,90).data;
-    const score=fireHeuristic(d);
-    const need=FIRE_SENS[cfg.fireSens]||0.035;
-    S.fireScores.push(score);
-    if(S.fireScores.length>6) S.fireScores.shift();
-    const avg=S.fireScores.reduce((a,b)=>a+b,0)/S.fireScores.length;
-    let flicker=0;
-    if(S.fireScores.length>=3){
-      flicker=Math.abs(S.fireScores[S.fireScores.length-1]-S.fireScores[S.fireScores.length-3]);
-    }
-    const ctr=fireCenter(d,160,90);
-    let move=0;
-    if(ctr&&firePrev) move=Math.abs(ctr.x-firePrev.x)+Math.abs(ctr.y-firePrev.y);
-    firePrev=ctr;
-    // AI học sâu quét mỗi 2 giây, kết quả có hiệu lực 12 giây
-    fireScanCount++;
-    if((S.fireAI||S.tmModel)&&fireScanCount%2===0) aiFireClassify();
-    const aiFresh=S.fireAiHit&&(now-S.fireAiHit)<12000;
-    const enough=S.fireScores.length>=3;
-    // lửa "sống": nhấp nháy hoặc chuyển động — nhưng lửa lớn cháy êm vẫn được thông qua
-    const lively=flicker>0.008||move>2.0;
-    const bigFire=avg>need*2;
-    if(!S.fireFired&&enough&&avg>need&&(lively||aiFresh||bigFire)){
-      S.fireFired=true;
-      enterFaint("PHÁT HIỆN CHÁY/KHÓI trên xe! Rời khỏi xe ngay lập tức và gọi cứu hỏa 114!");
-      addLog("CẢNH BÁO CHÁY","AI phát hiện lửa/khói"+(aiFresh?" (AI: "+S.fireAiLabel+")":" (màu "+(Math.round(score*1000)/10)+"%)"), snapshot());
-    }
-    if(S.fireFired&&avg<need*0.4&&!aiFresh) S.fireFired=false;
-    const txt="Cháy: "+(Math.round(score*1000)/10)+"%"+(aiFresh?" · AI: "+S.fireAiLabel:(score>need*0.5?(lively?" · lửa thật ✓":" · chờ xác nhận…"):""));
-    chip("chipFire",txt, score>need*0.7||aiFresh?"warn":"on");
-  }catch(e){}
-  fireDetectBusy=false;
-}
+/* Chức năng phát hiện cháy bằng camera đã ĐƯỢC THAY THẾ bởi cảm biến phần cứng:
+   KY-026 (lửa) + MQ-2 (khói) gửi số liệu qua ESP32 — chính xác và ổn định hơn AI camera.
+   Xem hàm fireAlarm() và parseHwLine(). */
 
 function resetTimers(now){
   S.eyesClosed=false; S.closedSec=0; S.mouthOpen=false; S.headOut=false;
@@ -1111,7 +1156,7 @@ function enterDanger(now){
   S.dangerActive=true; S.alerts++; S.lastVoice.danger=now; S.lastTG=now;
   $("dangerOverlay").classList.add("show");
   $("dangerTitle").textContent="NGỦ GẬT!";
-  $("dangerDetail").textContent="Mắt đã nhắm "+S.closedSec.toFixed(1)+" giây. Hãy dừng xe và nghỉ ngơi!";
+  $("dangerDetail").textContent="Mắt đã nhắm "+S.closedSec.toFixed(1)+" giây! Tôi khuyên bạn dừng xe và nghỉ ngơi ngay — tôi sẽ tiếp tục theo dõi.";
   $("call115").style.display="none";
   alarmStart();
   speak("Cảnh báo! Bạn đang buồn ngủ. Hãy dừng xe và nghỉ ngơi ngay!");
@@ -1143,6 +1188,24 @@ function enterStrokeWarn(now){
   tgSend("⚠️ LÊ PHONG: Dấu hiệu nghi ĐỘT QUỴ (méo miệng kéo dài) lúc "+new Date().toLocaleTimeString("vi-VN")+". Kiểm tra FAST: mặt méo - tay yếu - nói khó → gọi 115! (Ảnh chụp đính kèm)", true);
   addLog("CẢNH BÁO ĐỘT QUỴ","Méo miệng bất thường kéo dài quá 5 giây — khuyến nghị kiểm tra FAST", snapshot());
 }
+// ---------- cảnh báo cháy từ cảm biến phần cứng (màn hình + còi + Telegram) ----------
+function fireAlarm(title, reason){
+  S.alerts++;
+  S.lastVoice.danger=Date.now(); S.lastTG=Date.now();
+  S.dangerActive=true; S.alarmKind="fire"; // ★ bật cờ để các nút Tắt/Tạm lặng hoạt động
+  // chỉ hiện overlay MỘT LẦN cho mỗi sự kiện — không re-trigger liên tục làm nút bấm "nhấp nháy"
+  if(!$("dangerOverlay").classList.contains("show")){
+    $("dangerTitle").textContent=title;
+    $("dangerDetail").textContent=reason;
+    if(("ontouchstart" in window)||navigator.maxTouchPoints>0) $("call115").style.display="inline-block";
+    $("dangerOverlay").classList.add("show");
+  }
+  alarmStart();
+  speak("Cảnh báo cháy! "+reason);
+  if(navigator.vibrate) try{ navigator.vibrate([600,150,600,150,600,150,600]); }catch(e){}
+  ardu("A");
+  tgSend("🔥 KHẨN CẤP LÊ PHONG: "+reason+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+" (Ảnh chụp đính kèm)", true);
+}
 function exitDanger(){
   S.dangerActive=false;
   alarmStop();
@@ -1157,10 +1220,23 @@ $("snoozeBtn").addEventListener("click",()=>{
 });
 // tắt hẳn báo động + tắt luôn chức năng vừa báo (tránh kêu lại liên tục)
 $("stopAlarmBtn").addEventListener("click",()=>{
-  if(S.dangerActive){ alarmStop(); stopSpeak(); $("dangerOverlay").classList.remove("show"); S.dangerActive=false; ardu("S"); }
-  S.fireFired=false; S.faintFired=false; S.skFired=false; S.childAlerted=true;
+  // tắt mọi loại cảnh báo — kể cả fireAlarm không dùng cờ dangerActive
+  alarmStop(); stopSpeak(); $("dangerOverlay").classList.remove("show");
+  S.dangerActive=false; ardu("S");
+  const now=Date.now();
+  // im lặng từng kênh cảm biến 45 giây — chống vòng lặp "cảm biến còn gửi tín hiệu → báo lại"
+  S.hwFlameSil=now+45000; S.hwSmokeSil=now+45000; S.tempSil=now+45000; S.childSil=now+45000;
+  S.hwSmokeAlarm=false; S.hwFlameAlarm=false; S.tempAlerted=false; S.paxAlerted=true;
+  S.fireFired=false; S.faintFired=false; S.skFired=false;
   S.tiltActive=false; S.skewActive=false;
-  toast("Đã tắt báo động. Các chức năng sẽ tiếp tục theo dõi.");
+  toast("Đã tắt báo động. Các kênh cảm biến tạm im lặng 45 giây rồi tiếp tục giám sát.");
+});
+$("snoozeBtn").addEventListener("click",()=>{
+  S.snoozeUntil=Date.now()+30000;
+  // tắt mọi loại cảnh báo (không phụ thuộc cờ dangerActive)
+  alarmStop(); stopSpeak(); $("dangerOverlay").classList.remove("show");
+  S.dangerActive=false; ardu("S");
+  toast("Tạm lặng 30 giây. Nếu vẫn buồn ngủ, cảnh báo sẽ tiếp tục.");
 });
 
 // ---------- giao diện nhỏ ----------
@@ -1314,12 +1390,7 @@ document.addEventListener("visibilitychange",()=>{
   }
 });
 
-// ---------- CHÁY / KHÓI: quét định kỳ 1 giây/lần ----------
-setInterval(()=>{
-  if(S.running) checkFire(Date.now());
-},1000);
-
-// toàn màn hình (cho demo trên máy chiếu)
+// ---------- toàn màn hình (cho demo trên máy chiếu) ----------
 $("fsBtn").addEventListener("click",()=>{
   if(document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen();
@@ -1330,11 +1401,9 @@ $("sEye").value=cfg.eyeSec; $("sYawn").value=cfg.yawnSec; $("sHead").value=cfg.h
 $("cVoice").checked=cfg.voice; $("cSound").checked=cfg.sound;
 $("tgToken").value=cfg.tgToken; $("tgChat").value=cfg.tgChat;
 $("kinPhone").value=cfg.kinPhone||"";
-$("cFire").checked=cfg.fire!==false; $("cChild").checked=cfg.child!==false;
+$("cChild").checked=cfg.child!==false;
 $("sChild").value=cfg.childMin; $("beltMode").value=cfg.beltMode||"sim";
-$("fireSens").value=cfg.fireSens||"trungbinh";
 $("eyeSens").value=cfg.eyeSens||"chuan";
-$("fireTM").value=cfg.fireTM||"";
 const fmt=(v,d)=>String(v).replace(".",",");
 function syncLabels(){
   $("vEye").textContent=fmt($("sEye").value)+" giây";
@@ -1358,18 +1427,11 @@ $("tgHelp").addEventListener("click",()=>{
   const b=$("tgHelpBox");
   b.style.display=(b.style.display==="none")?"block":"none";
 });
-$("cFire").addEventListener("change",e=>{ cfg.fire=e.target.checked; saveCfg(); });
 $("cChild").addEventListener("change",e=>{ cfg.child=e.target.checked; saveCfg(); });
 $("sChild").addEventListener("input",e=>{ cfg.childMin=parseInt(e.target.value); $("vChild").textContent=cfg.childMin+" phút"; saveCfg(); });
 $("vChild").textContent=cfg.childMin+" phút";
 $("beltMode").addEventListener("change",e=>{ cfg.beltMode=e.target.value; saveCfg(); });
-$("fireSens").addEventListener("change",e=>{ cfg.fireSens=e.target.value; saveCfg(); });
 $("eyeSens").addEventListener("change",e=>{ cfg.eyeSens=e.target.value; saveCfg(); });
-$("fireTM").addEventListener("change",e=>{ cfg.fireTM=e.target.value.trim(); saveCfg(); toast("Lưu link AI. Tải lại trang để nạp mô hình."); });
-$("tmHelp").addEventListener("click",()=>{
-  const b=$("tmHelpBox");
-  b.style.display=(b.style.display==="none")?"block":"none";
-});
 $("tgTest").addEventListener("click",()=>{
   if(!cfg.tgToken||!cfg.tgChat){ toast("Hãy điền Bot token và Chat ID trước đã."); return; }
   tgSend("DriveGuard: Kết nối thành công! Cảnh báo ngủ gật sẽ được gửi về đây.").then(()=>toast("Đã gửi thử — kiểm tra Telegram nhé."));
