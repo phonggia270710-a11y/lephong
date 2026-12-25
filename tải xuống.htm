@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LÊ PHONG — Camera AI thông minh bảo vệ bạn trên xe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B0F15; --panel:#121924; --panel2:#172130; --line:#22334A;
+  --text:#EAF1F8; --mut:#8CA0B5; --amber:#FFB300; --green:#2FD68C; --red:#FF4D4D;
+  color-scheme: dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Be Vietnam Pro","Segoe UI",Arial,sans-serif;background:radial-gradient(1200px 700px at 50% -10%, #14202E 0%, var(--bg) 60%);color:var(--text);line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.logo{font-weight:800;letter-spacing:.10em;color:var(--amber);font-size:20px}
+header a.cta{background:var(--amber);color:#201500;font-weight:800;padding:10px 20px;border-radius:10px;text-decoration:none;font-size:14px}
+.hero{text-align:center;padding:70px 0 50px}
+.hero h1{font-size:clamp(34px,6vw,56px);font-weight:800;line-height:1.15;letter-spacing:.02em}
+.hero h1 span{color:var(--amber)}
+.hero p{color:var(--mut);max-width:560px;margin:18px auto 30px;font-size:17px}
+.hero .cta{background:var(--amber);color:#201500;font-weight:800;padding:16px 34px;border-radius:12px;text-decoration:none;font-size:17px;display:inline-block}
+.hero .secondary{color:var(--mut);text-decoration:underline;display:inline-block;margin-left:16px;font-size:15px}
+.stats{display:flex;justify-content:center;gap:34px;flex-wrap:wrap;margin-top:44px}
+.stats div b{display:block;font-size:30px;font-weight:800;color:var(--amber)}
+.stats div span{font-size:13px;color:var(--mut)}
+section{padding:44px 0}
+h2{font-size:26px;font-weight:800;margin-bottom:8px}
+.sub{color:var(--mut);margin-bottom:26px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card .ic{font-size:26px}
+.card b{display:block;margin:8px 0 4px;font-size:15px}
+.card p{font-size:13px;color:var(--mut)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.step{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:20px}
+.step b{color:var(--amber)}
+.step p{font-size:14px;color:var(--mut);margin-top:6px}
+.cta-band{text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:44px 20px;margin:30px 0}
+.cta-band a{background:var(--amber);color:#201500;font-weight:800;padding:16px 38px;border-radius:12px;text-decoration:none;font-size:18px;display:inline-block}
+footer{border-top:1px solid var(--line);margin-top:30px;padding:26px 0 40px;color:var(--mut);font-size:13.5px;text-align:center}
+@media(max-width:800px){.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="logo">LÊ PHONG</div>
+  <a class="cta" href="PhanMemChongNguGat.html">Mở phần mềm</a>
+</header>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>Camera AI thông minh<br><span>bảo vệ bạn trên xe</span></h1>
+    <p>Một phần mềm duy nhất — giám sát tài xế chống ngủ gật, cảnh báo cháy, nhắc thắt dây an toàn, bảo vệ trẻ nhỏ, thậm chí phát hiện dấu hiệu ngất xỉu và đột quỵ. Chỉ cần camera có sẵn của máy tính hoặc điện thoại.</p>
+    <a class="cta" href="PhanMemChongNguGat.html">Bật camera — dùng thử ngay →</a>
+    <a class="secondary" href="#tinhnang">Xem tính năng</a>
+    <div class="stats">
+      <div><b>12+</b><span>chức năng AI</span></div>
+      <div><b>0đ</b><span>chi phí thiết bị</span></div>
+      <div><b>2</b><span>nền tảng: máy tính &amp; điện thoại</span></div>
+    </div>
+  </div>
+
+  <section id="tinhnang">
+    <h2>Người AI bảo vệ ai?</h2>
+    <p class="sub">Mỗi tính năng sinh ra từ một tình huống thật trên đường.</p>
+    <div class="grid">
+      <div class="card"><div class="ic">😴</div><b>Chống ngủ gật</b><p>Nhắm mắt quá 2 giây — còi, giọng Việt, rung máy, điện báo người thân. Ngáp và mất tập trung cũng bị bắt.</p></div>
+      <div class="card"><div class="ic">🚑</div><b>Ngất xỉu &amp; đột quỵ</b><p>Đầu gục đột ngột, mặt méo kéo dài (kiểm tra FAST) — khẩn cấp kèm nút gọi 115.</p></div>
+      <div class="card"><div class="ic">🔥</div><b>Cháy &amp; khói trên xe</b><p>3 tầng nhận diện: màu lửa, nhấp nháy, và AI học sâu — kêu trong 1-2 giây.</p></div>
+      <div class="card"><div class="ic">🧒</div><b>Bảo vệ trẻ nhỏ</b><p>Trẻ ngồi quá lâu → cảnh báo. Chế độ đỗ xe chống bỏ quên trẻ trên xe.</p></div>
+      <div class="card"><div class="ic">🔗</div><b>Dây an toàn</b><p>Nhắc ngay khi chưa thắt — có thể nối cảm biến xe thật qua Arduino.</p></div>
+      <div class="card"><div class="ic">📱</div><b>Báo người thân</b><p>Telegram tự động kèm ảnh chụp, Zalo một chạm, rung + chuông + giọng tiếng Việt.</p></div>
+      <div class="card"><div class="ic">📊</div><b>Báo cáo chuyến đi</b><p>Nhật ký có ảnh, đồng hồ mệt mỏi, biểu đồ, xuất Excel.</p></div>
+      <div class="card"><div class="ic">⚙️</div><b>Tùy biến cá nhân</b><p>Hiệu chuẩn theo gương mặt, chỉnh ngưỡng, chế độ máy yếu, mô hình AI tự huấn luyện.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Cách hoạt động</h2>
+    <p class="sub">Không cần cài đặt gì cả — mở là chạy.</p>
+    <div class="steps">
+      <div class="step"><b>1. Mở website</b><p>Trên máy tính hoặc điện thoại, bằng Chrome. Không cài app, không cần thiết bị thêm nào.</p></div>
+      <div class="step"><b>2. Cho phép camera</b><p>Hình ảnh được AI xử lý ngay trên máy bạn — không gửi đi đâu cả. Bộ AI của Google tự tải về.</p></div>
+      <div class="step"><b>3. Được bảo vệ</b><p>AI giám sát liên tục: mắt, miệng, tư thế, lửa, người trong xe. Nguy hiểm là kêu ngay và báo người thân.</p></div>
+    </div>
+  </section>
+
+  <div class="cta-band">
+    <h2>Sẵn sàng lên đường?</h2>
+    <p class="sub" style="margin:8px 0 22px">Mất 10 giây để bắt đầu — không cần tài khoản, không cần cài đặt.</p>
+    <a href="PhanMemChongNguGat.html">Bật camera — bắt đầu ngay</a>
+  </div>
+</div>
+
+<footer>
+  <b>LÊ PHONG</b> — sản phẩm dự thi Khoa học Kỹ thuật cấp trường · Người thực hiện: Lê Phong, lớp 11<br>
+  AI khuôn mặt: MediaPipe (Google) · AI nguồn lửa: MobileNet · Mô hình cháy/khói: tự huấn luyện (Teachable Machine)
+</footer>
+
+</body>
+</html>
