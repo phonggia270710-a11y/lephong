@@ -7,99 +7,301 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
+/* ============================================================
+   LÊ PHONG — Landing Page Premium
+   Phong cách FUTURISTIC AUTOMOTIVE AI — đồng bộ với phần mềm
+   ============================================================ */
 :root{
-  --bg:#0B0F15; --panel:#121924; --panel2:#172130; --line:#22334A;
-  --text:#EAF1F8; --mut:#8CA0B5; --amber:#FFB300; --green:#2FD68C; --red:#FF4D4D;
+  --bg:#07111F; --panel:#0D1B2D; --panel2:#11243A; --line:#1C3350;
+  --text:#EAF3FC; --mut:#7E97B5;
+  --cyan:#36E4FF; --blue:#00C8FF; --purple:#805CFF;
+  --green:#2FD68C; --red:#FF4D4D; --orange:#FF8A3C;
   color-scheme: dark;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:"Be Vietnam Pro","Segoe UI",Arial,sans-serif;background:radial-gradient(1200px 700px at 50% -10%, #14202E 0%, var(--bg) 60%);color:var(--text);line-height:1.6}
-.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
-.logo{font-weight:800;letter-spacing:.10em;color:var(--amber);font-size:20px}
-header a.cta{background:var(--amber);color:#201500;font-weight:800;padding:10px 20px;border-radius:10px;text-decoration:none;font-size:14px}
-.hero{text-align:center;padding:70px 0 50px}
-.hero h1{font-size:clamp(34px,6vw,56px);font-weight:800;line-height:1.15;letter-spacing:.02em}
-.hero h1 span{color:var(--amber)}
-.hero p{color:var(--mut);max-width:560px;margin:18px auto 30px;font-size:17px}
-.hero .cta{background:var(--amber);color:#201500;font-weight:800;padding:16px 34px;border-radius:12px;text-decoration:none;font-size:17px;display:inline-block}
-.hero .secondary{color:var(--mut);text-decoration:underline;display:inline-block;margin-left:16px;font-size:15px}
-.stats{display:flex;justify-content:center;gap:34px;flex-wrap:wrap;margin-top:44px}
-.stats div b{display:block;font-size:30px;font-weight:800;color:var(--amber)}
-.stats div span{font-size:13px;color:var(--mut)}
-section{padding:44px 0}
-h2{font-size:26px;font-weight:800;margin-bottom:8px}
-.sub{color:var(--mut);margin-bottom:26px}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-.card .ic{font-size:26px}
-.card b{display:block;margin:8px 0 4px;font-size:15px}
-.card p{font-size:13px;color:var(--mut)}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.step{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:20px}
-.step b{color:var(--amber)}
-.step p{font-size:14px;color:var(--mut);margin-top:6px}
-.cta-band{text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:44px 20px;margin:30px 0}
-.cta-band a{background:var(--amber);color:#201500;font-weight:800;padding:16px 38px;border-radius:12px;text-decoration:none;font-size:18px;display:inline-block}
-footer{border-top:1px solid var(--line);margin-top:30px;padding:26px 0 40px;color:var(--mut);font-size:13.5px;text-align:center}
-@media(max-width:800px){.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr}}
+html{scroll-behavior:smooth}
+body{
+  font-family:"Be Vietnam Pro","Segoe UI",Arial,sans-serif;
+  background:
+    radial-gradient(1000px 560px at 88% -10%, rgba(128,92,255,.13), transparent 62%),
+    radial-gradient(800px 480px at -8% 28%, rgba(0,200,255,.10), transparent 62%),
+    var(--bg);
+  color:var(--text); line-height:1.65; overflow-x:hidden;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+
+/* ===== thanh điều hướng ===== */
+nav{
+  position:sticky;top:0;z-index:50;
+  background:rgba(7,17,31,.82);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:68px}
+.logo{display:flex;align-items:center;gap:12px}
+.logo .mark{
+  width:40px;height:40px;border-radius:12px;
+  background:linear-gradient(135deg,var(--cyan),var(--purple));
+  display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:14px;color:#04121F;
+  box-shadow:0 0 18px rgba(54,228,255,.35);
+}
+.logo b{font-size:19px;letter-spacing:.12em;color:var(--cyan)}
+.logo span{display:block;font-size:11px;color:var(--mut);margin-top:1px}
+nav .links{display:flex;gap:26px;font-size:14px}
+nav .links a{color:var(--mut);text-decoration:none;transition:.2s}
+nav .links a:hover{color:var(--cyan)}
+nav .cta{
+  background:linear-gradient(135deg,var(--cyan),var(--blue));color:#04121F;
+  font-weight:800;padding:10px 22px;border-radius:11px;text-decoration:none;font-size:14px;
+  box-shadow:0 4px 20px rgba(0,200,255,.35);transition:.2s;
+}
+nav .cta:hover{transform:translateY(-1px);box-shadow:0 8px 28px rgba(0,200,255,.5)}
+@media(max-width:760px){nav .links{display:none}}
+
+/* ===== HERO ===== */
+.hero{position:relative;padding:90px 0 70px;text-align:center;overflow:hidden}
+.hero::before{
+  content:"";position:absolute;left:50%;top:-140px;transform:translateX(-50%);
+  width:760px;height:420px;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(0,200,255,.16),transparent);
+  filter:blur(10px);
+}
+.hero>*{position:relative}
+.hero .badge{
+  display:inline-flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:var(--cyan);
+  background:rgba(0,200,255,.08);border:1px solid rgba(0,200,255,.35);
+  border-radius:99px;padding:8px 20px;margin-bottom:28px;
+}
+.hero .badge .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);animation:blink 2s infinite}
+@keyframes blink{50%{opacity:.35}}
+.hero h1{font-size:clamp(38px,7vw,68px);font-weight:800;line-height:1.12;letter-spacing:-.01em}
+.hero h1 .cyan{
+  background:linear-gradient(100deg,var(--cyan) 5%,var(--blue) 45%,var(--purple) 95%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero .sub{color:var(--mut);max-width:640px;margin:24px auto 36px;font-size:17.5px}
+.hero .cta{
+  background:linear-gradient(135deg,var(--cyan),var(--blue));color:#04121F;
+  font-weight:800;padding:18px 42px;border-radius:14px;text-decoration:none;font-size:17px;
+  display:inline-block;box-shadow:0 8px 34px rgba(0,200,255,.4);transition:.25s;
+}
+.hero .cta:hover{transform:translateY(-2px);box-shadow:0 14px 44px rgba(0,200,255,.55)}
+.hero .second{color:var(--mut);margin-left:18px;font-size:15px;text-decoration:none;border-bottom:1px dashed var(--mut);padding-bottom:2px;transition:.2s}
+.hero .second:hover{color:var(--cyan);border-color:var(--cyan)}
+
+/* dải số liệu */
+.stats{display:flex;justify-content:center;margin-top:64px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats>div{flex:1;max-width:260px;padding:28px 14px;border-right:1px solid var(--line)}
+.stats>div:last-child{border-right:none}
+.stats b{
+  display:block;font-size:36px;font-weight:800;
+  background:linear-gradient(180deg,var(--cyan),var(--blue));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:none;
+}
+.stats span{font-size:13.5px;color:var(--mut)}
+@media(max-width:700px){.stats{flex-wrap:wrap}.stats>div{flex:1 1 45%;border-bottom:1px solid var(--line)}}
+
+/* ===== các phần chung ===== */
+section{padding:76px 0}
+.sec-tag{font-size:12.5px;font-weight:700;letter-spacing:.18em;color:var(--cyan);margin-bottom:10px}
+h2{font-size:clamp(26px,4vw,36px);font-weight:800;line-height:1.2;margin-bottom:12px}
+.sub{color:var(--mut);font-size:16px;max-width:580px;margin-bottom:38px}
+
+/* ===== thẻ tính năng ===== */
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+@media(max-width:860px){.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.grid{grid-template-columns:1fr}}
+.card{
+  position:relative;
+  background:linear-gradient(165deg,rgba(23,50,82,.5),var(--panel));
+  border:1px solid var(--line);border-radius:18px;padding:24px 20px;
+  transition:.25s;overflow:hidden;
+  box-shadow:0 8px 28px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.card::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(54,228,255,.55),transparent);
+  opacity:.6;transition:.3s;
+}
+.card:hover{transform:translateY(-5px);border-color:rgba(0,200,255,.45);box-shadow:0 16px 40px rgba(0,0,0,.5),0 0 30px rgba(0,200,255,.12)}
+.card .ic{
+  width:46px;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+  font-size:22px;margin-bottom:14px;
+  background:rgba(0,200,255,.10);border:1px solid rgba(0,200,255,.28);
+}
+.card b{display:block;font-size:16px;margin-bottom:6px}
+.card p{font-size:13.5px;color:var(--mut);line-height:1.55}
+
+/* ===== luồng hoạt động ===== */
+.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:14px;align-items:stretch}
+@media(max-width:860px){.flow{grid-template-columns:1fr}.flow .arr{display:none}}
+.step{
+  background:linear-gradient(165deg,rgba(23,50,82,.5),var(--panel));
+  border:1px solid var(--line);border-radius:18px;padding:26px 20px;text-align:center;
+}
+.step .num{
+  width:42px;height:42px;border-radius:50%;margin:0 auto 14px;
+  background:linear-gradient(135deg,var(--cyan),var(--blue));color:#04121F;
+  font-weight:800;display:flex;align-items:center;justify-content:center;font-size:17px;
+  box-shadow:0 4px 18px rgba(0,200,255,.4);
+}
+.step b{display:block;font-size:15.5px;margin-bottom:8px}
+.step p{font-size:13.5px;color:var(--mut)}
+.flow .arr{display:flex;align-items:center;color:var(--cyan);font-size:24px}
+
+/* ===== kiến trúc 2 tầng ===== */
+.arch{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.arch{grid-template-columns:1fr}}
+.arch .side{
+  background:linear-gradient(165deg,rgba(23,50,82,.5),var(--panel));
+  border:1px solid var(--line);border-radius:20px;padding:30px 26px;
+  box-shadow:0 10px 34px rgba(0,0,0,.4);
+}
+.arch .side h3{font-size:19px;margin-bottom:6px}
+.arch .side .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.06em;padding:5px 14px;border-radius:99px;margin-bottom:16px}
+.arch .side.ai .tag{background:rgba(0,200,255,.12);color:var(--cyan);border:1px solid rgba(0,200,255,.4)}
+.arch .side.hw .tag{background:rgba(128,92,255,.12);color:#B49BFF;border:1px solid rgba(128,92,255,.45)}
+.arch .side p{font-size:14.5px;color:var(--mut)}
+.arch .side ul{margin:16px 0 0;padding-left:0;list-style:none}
+.arch .side li{font-size:14px;color:var(--mut);padding:8px 0 8px 28px;position:relative;border-top:1px solid rgba(255,255,255,.045)}
+.arch .side li::before{content:"→";position:absolute;left:2px;color:var(--cyan)}
+.arch .side.hw li::before{color:#B49BFF}
+
+/* ===== CTA cuối ===== */
+.final{
+  text-align:center;padding:70px 24px;margin:10px 0 20px;border-radius:26px;
+  background:
+    radial-gradient(560px 300px at 50% 0%, rgba(0,200,255,.14), transparent 70%),
+    linear-gradient(165deg,rgba(23,50,82,.5),var(--panel));
+  border:1px solid rgba(0,200,255,.3);
+  box-shadow:0 14px 50px rgba(0,0,0,.45),0 0 46px rgba(0,200,255,.08);
+}
+.final h2{margin-bottom:10px}
+.final .sub{margin:0 auto 30px}
+.final .cta{
+  background:linear-gradient(135deg,var(--cyan),var(--blue));color:#04121F;
+  font-weight:800;padding:18px 46px;border-radius:14px;text-decoration:none;font-size:18px;
+  display:inline-block;box-shadow:0 10px 40px rgba(0,200,255,.45);transition:.25s;
+}
+.final .cta:hover{transform:translateY(-2px);box-shadow:0 16px 54px rgba(0,200,255,.6)}
+
+/* ===== footer ===== */
+footer{border-top:1px solid var(--line);margin-top:50px;padding:38px 0 46px;color:var(--mut);font-size:13.5px;text-align:center;line-height:2}
+footer b{color:var(--cyan);letter-spacing:.1em}
+footer .row{opacity:.75}
+
+/* entrance */
+.hero>*{animation:rise .8s both}
+section>*{animation:rise .7s both}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.hero>*,section>*{animation:none}.hero .badge .dot{animation:none}}
 </style>
 </head>
 <body>
 
-<header class="wrap">
-  <div class="logo">LÊ PHONG</div>
-  <a class="cta" href="PhanMemChongNguGat.html">Mở phần mềm</a>
-</header>
+<nav>
+  <div class="wrap">
+    <div class="logo">
+      <div class="mark">LP</div>
+      <div><b>LÊ PHONG</b><span>camera AI thông minh trên xe</span></div>
+    </div>
+    <div class="links">
+      <a href="#tinhnang">Tính năng</a>
+      <a href="#cachhoatdong">Cách hoạt động</a>
+      <a href="#kientruc">Kiến trúc</a>
+    </div>
+    <a class="cta" href="PhanMemChongNguGat.html">Mở phần mềm →</a>
+  </div>
+</nav>
 
 <div class="wrap">
   <div class="hero">
-    <h1>Camera AI thông minh<br><span>bảo vệ bạn trên xe</span></h1>
-    <p>Một phần mềm duy nhất — giám sát tài xế chống ngủ gật, cảnh báo cháy, nhắc thắt dây an toàn, bảo vệ trẻ nhỏ, thậm chí phát hiện dấu hiệu ngất xỉu và đột quỵ. Chỉ cần camera có sẵn của máy tính hoặc điện thoại.</p>
+    <span class="badge"><span class="dot"></span> Dự án Khoa học Kỹ thuật — Trí tuệ nhân tạo vì an toàn giao thông</span>
+    <h1>Camera AI thông minh<br><span class="cyan">bảo vệ bạn trên xe</span></h1>
+    <p class="sub">Giám sát tài xế chống ngủ gật, cảnh báo cháy và khói, nhắc thắt dây an toàn, bảo vệ trẻ nhỏ — thậm chí phát hiện dấu hiệu ngất xỉu và đột quỵ. Hai tầng thông minh: AI phần mềm và mạch cảm biến nhúng.</p>
     <a class="cta" href="PhanMemChongNguGat.html">Bật camera — dùng thử ngay →</a>
-    <a class="secondary" href="#tinhnang">Xem tính năng</a>
+    <a class="second" href="#tinhnang">Khám phá 12+ chức năng</a>
+
     <div class="stats">
-      <div><b>12+</b><span>chức năng AI</span></div>
-      <div><b>0đ</b><span>chi phí thiết bị</span></div>
-      <div><b>2</b><span>nền tảng: máy tính &amp; điện thoại</span></div>
+      <div><b>12+</b><span>chức năng thông minh</span></div>
+      <div><b>6</b><span>cảm biến độc lập</span></div>
+      <div><b>2</b><span>chế độ: lái xe &amp; đỗ xe</span></div>
+      <div><b>0đ</b><span>chi phí phần mềm</span></div>
     </div>
   </div>
 
   <section id="tinhnang">
-    <h2>Người AI bảo vệ ai?</h2>
-    <p class="sub">Mỗi tính năng sinh ra từ một tình huống thật trên đường.</p>
+    <div class="sec-tag">TÍNH NĂNG</div>
+    <h2>Mỗi chức năng, một tình huống thật trên đường</h2>
+    <p class="sub">Không phải danh sách công nghệ — mỗi tính năng được sinh ra từ một nguy hiểm thật mà tài xế Việt Nam gặp mỗi ngày.</p>
     <div class="grid">
-      <div class="card"><div class="ic">😴</div><b>Chống ngủ gật</b><p>Nhắm mắt quá 2 giây — còi, giọng Việt, rung máy, điện báo người thân. Ngáp và mất tập trung cũng bị bắt.</p></div>
-      <div class="card"><div class="ic">🚑</div><b>Ngất xỉu &amp; đột quỵ</b><p>Đầu gục đột ngột, mặt méo kéo dài (kiểm tra FAST) — khẩn cấp kèm nút gọi 115.</p></div>
-      <div class="card"><div class="ic">🔥</div><b>Cháy &amp; khói trên xe</b><p>3 tầng nhận diện: màu lửa, nhấp nháy, và AI học sâu — kêu trong 1-2 giây.</p></div>
-      <div class="card"><div class="ic">🧒</div><b>Bảo vệ trẻ nhỏ</b><p>Trẻ ngồi quá lâu → cảnh báo. Chế độ đỗ xe chống bỏ quên trẻ trên xe.</p></div>
-      <div class="card"><div class="ic">🔗</div><b>Dây an toàn</b><p>Nhắc ngay khi chưa thắt — có thể nối cảm biến xe thật qua Arduino.</p></div>
-      <div class="card"><div class="ic">📱</div><b>Báo người thân</b><p>Telegram tự động kèm ảnh chụp, Zalo một chạm, rung + chuông + giọng tiếng Việt.</p></div>
-      <div class="card"><div class="ic">📊</div><b>Báo cáo chuyến đi</b><p>Nhật ký có ảnh, đồng hồ mệt mỏi, biểu đồ, xuất Excel.</p></div>
-      <div class="card"><div class="ic">⚙️</div><b>Tùy biến cá nhân</b><p>Hiệu chuẩn theo gương mặt, chỉnh ngưỡng, chế độ máy yếu, mô hình AI tự huấn luyện.</p></div>
+      <div class="card"><div class="ic">😴</div><b>Chống ngủ gật</b><p>AI đo mắt 3 lớp: tự học gương mặt từng người, lọc nhiễu, chống báo nhầm khi chớp mắt. Nhắm quá 2 giây — chuông + giọng Việt + báo người thân.</p></div>
+      <div class="card"><div class="ic">🥱</div><b>Ngáp &amp; mất tập trung</b><p>Phát hiện sớm qua động tác ngáp, rời mắt khỏi đường quá 3 giây — can thiệp trước khi tai nạn kịp xảy ra.</p></div>
+      <div class="card"><div class="ic">🚑</div><b>Ngất xỉu &amp; đột quỵ</b><p>Đầu gục đột ngột, mặt méo kéo dài (kiểm tra FAST của y học) — khẩn cấp kèm nút gọi 115 và thông báo người thân.</p></div>
+      <div class="card"><div class="ic">🔥</div><b>Cháy &amp; khói</b><p>Cảm biến lửa KY-026 bắt lửa tức thì + MQ-2 ngửi khói âm ỉ — hai giác quan độc lập, hoạt động cả khi camera bị che.</p></div>
+      <div class="card"><div class="ic">🧒</div><b>Bảo vệ trẻ nhỏ</b><p>Phân biệt tài xế và hành khách — hành khách ngồi quá lâu được cảnh báo, kèm dấu hiệu nhận biết trẻ em.</p></div>
+      <div class="card"><div class="ic">🅿️</div><b>Chế độ đỗ xe</b><p>Tài xế rời xe, hệ thống tự đứng gác bằng mạch nhúng: còn người trong xe → hú còi, bật quạt thông gió, báo khẩn cấp.</p></div>
+      <div class="card"><div class="ic">🔗</div><b>Nhắc dây an toàn</b><p>Cảnh báo ngay khi xe di chuyển mà chưa thắt — kết nối được cảm biến xe thật qua mạch ESP32.</p></div>
+      <div class="card"><div class="ic">📱</div><b>Báo người thân</b><p>Telegram tự động kèm ảnh chụp hiện trường, Zalo một chạm, rung máy — người thân biết ngay cả khi tài xế tắt màn hình.</p></div>
     </div>
   </section>
 
-  <section>
-    <h2>Cách hoạt động</h2>
-    <p class="sub">Không cần cài đặt gì cả — mở là chạy.</p>
-    <div class="steps">
-      <div class="step"><b>1. Mở website</b><p>Trên máy tính hoặc điện thoại, bằng Chrome. Không cài app, không cần thiết bị thêm nào.</p></div>
-      <div class="step"><b>2. Cho phép camera</b><p>Hình ảnh được AI xử lý ngay trên máy bạn — không gửi đi đâu cả. Bộ AI của Google tự tải về.</p></div>
-      <div class="step"><b>3. Được bảo vệ</b><p>AI giám sát liên tục: mắt, miệng, tư thế, lửa, người trong xe. Nguy hiểm là kêu ngay và báo người thân.</p></div>
+  <section id="cachhoatdong">
+    <div class="sec-tag">CÁCH HOẠT ĐỘNG</div>
+    <h2>Ba bước, không cài đặt gì</h2>
+    <p class="sub">Phần mềm chạy ngay trong trình duyệt — mở là dùng.</p>
+    <div class="flow">
+      <div class="step"><div class="num">1</div><b>Mở website</b><p>Trên máy tính hoặc điện thoại, bằng trình duyệt Chrome.</p></div>
+      <div class="arr">→</div>
+      <div class="step"><div class="num">2</div><b>Cho phép camera</b><p>Hình ảnh được AI xử lý ngay trên máy bạn — không gửi đi đâu cả.</p></div>
+      <div class="arr">→</div>
+      <div class="step"><div class="num">3</div><b>Được bảo vệ</b><p>AI giám sát mắt, miệng, tư thế — mạch cảm biến canh lửa, khói, người trong xe.</p></div>
     </div>
   </section>
 
-  <div class="cta-band">
+  <section id="kientruc">
+    <div class="sec-tag">KIẾN TRÚC</div>
+    <h2>Hai tầng thông minh: AI nhìn người, mạch cảm biến canh xe</h2>
+    <p class="sub">Thiết kế dự phòng nhiều tầng: một tầng bị che hoặc mất điện, tầng còn lại vẫn cứu được người.</p>
+    <div class="arch">
+      <div class="side ai">
+        <span class="tag">TẦNG AI — PHẦN MỀM</span>
+        <h3>Bộ não nhìn thấy người</h3>
+        <p>Chạy trong trình duyệt, xử lý hình ảnh ngay trên thiết bị:</p>
+        <ul>
+          <li>Nhận diện 468 điểm mốc khuôn mặt theo thời gian thực</li>
+          <li>Đo độ mở mắt, động tác ngáp, hướng đầu, méo miệng</li>
+          <li>Tự hiệu chuẩn theo từng người dùng</li>
+          <li>Cảnh báo giọng tiếng Việt, chuông, rung máy</li>
+        </ul>
+      </div>
+      <div class="side hw">
+        <span class="tag">TẦNG NHÚNG — PHẦN CỨNG</span>
+        <h3>Bộ não canh gác xe</h3>
+        <p>Bộ điều khiển ESP32 với 6 cảm biến độc lập:</p>
+        <ul>
+          <li>MQ-2 — ngửi khói và khí cháy</li>
+          <li>KY-026 — bắt lửa tức thì</li>
+          <li>DHT11 — đo nhiệt độ, độ ẩm trong xe</li>
+          <li>PIR — dò người và chuyển động</li>
+          <li>Còi + LED + quạt thông gió khẩn cấp</li>
+          <li>Tự hoạt động cả khi máy tính tắt</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="final">
     <h2>Sẵn sàng lên đường?</h2>
-    <p class="sub" style="margin:8px 0 22px">Mất 10 giây để bắt đầu — không cần tài khoản, không cần cài đặt.</p>
-    <a href="PhanMemChongNguGat.html">Bật camera — bắt đầu ngay</a>
+    <p class="sub">Mở phần mềm, bấm camera — hệ thống bắt đầu bảo vệ bạn ngay sau đó vài giây.</p>
+    <a class="cta" href="PhanMemChongNguGat.html">Bật camera — bắt đầu ngay</a>
   </div>
 </div>
 
 <footer>
-  <b>LÊ PHONG</b> — sản phẩm dự thi Khoa học Kỹ thuật cấp trường · Người thực hiện: Lê Phong, lớp 11<br>
-  AI khuôn mặt: MediaPipe (Google) · AI nguồn lửa: MobileNet · Mô hình cháy/khói: tự huấn luyện (Teachable Machine)
+  <b>LÊ PHONG</b> — sản phẩm dự thi Khoa học Kỹ thuật · Người thực hiện: Lê Phong, lớp 11<br>
+  <div class="row">AI khuôn mặt: MediaPipe (Google) · Bộ điều khiển: ESP32 · Cảm biến: MQ-2, KY-026, DHT11, PIR</div>
 </footer>
 
 </body>
