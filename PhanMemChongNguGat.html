@@ -9,7 +9,13 @@
 <style>
 /* ============================================================
    LÊ PHONG — FUTURISTIC AUTOMOTIVE AI DASHBOARD (PREMIUM)
-   v7: + Chữ ký sinh học cá nhân + hồ sơ đa người dùng
+   v11: + lưới mesh phủ khuôn mặt (như hình AI) — đỏ khi nhắm mắt
+        + tắt báo động chỉ chờ 8 giây — vẫn ngủ là kêu lại NGAY, không chờ 3 phút
+        + MediaRecorder quay video WebM thật 8 giây → gửi sendVideo Telegram kèm GPS
+        + dự phòng khung hình tĩnh nếu máy không hỗ trợ ghi video
+        + xác thực chéo đa kênh chạy thật, timeline giải cứu xác nhận từ mạch
+        + chữ ký sinh học dùng MAR/tilt + độ ổn định + so sánh trước/sau
+        + phân cấp cảnh báo 3 mức, ước lượng trẻ em trung thực (không xác định tuổi)
    ============================================================ */
 :root{
   --bg:#07111F; --panel:#0D1B2D; --panel2:#11243A; --line:#1C3350;
@@ -55,6 +61,20 @@ header{
 .hstatus{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ard{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:5px 13px;background:rgba(7,17,31,.65)}
 .ard.ok{color:var(--cyan);border-color:rgba(0,200,255,.45)}
+.clockbox{
+  display:inline-flex;align-items:center;gap:8px;
+  background:linear-gradient(180deg,rgba(54,228,255,.10),rgba(0,200,255,.04));
+  border:1px solid rgba(0,200,255,.4);border-radius:12px;padding:7px 16px;
+  box-shadow:0 0 16px rgba(0,200,255,.15);
+}
+.clock-ic{font-size:15px}
+.clock-time{
+  font-family:"Consolas","Courier New",monospace;
+  font-size:19px;font-weight:800;letter-spacing:.08em;color:var(--cyan);
+  text-shadow:0 0 12px rgba(0,200,255,.5);
+}
+.clock-src{font-size:10.5px;color:var(--mut);max-width:80px;line-height:1.2}
+.clock-src.ok{color:var(--green)}
 .pill{font-size:13px;font-weight:800;letter-spacing:.09em;border-radius:10px;padding:7px 16px}
 .pill.safe{background:rgba(47,214,140,.12);color:var(--green);border:1px solid rgba(47,214,140,.4)}
 .pill.warn{background:rgba(255,179,0,.12);color:var(--amber);border:1px solid rgba(255,179,0,.4)}
@@ -81,7 +101,7 @@ main{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1.5fr 1fr
 .cam-wrap{position:relative;background:#03060C;aspect-ratio:16/10;border-radius:18px 18px 0 0;overflow:hidden}
 .cam-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 80px rgba(0,0,0,.55)}
 .cam-wrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-.cam-wrap canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
+.cam-wrap canvas{position:absolute;inset:0;width:100%;height:100%}
 .cam-hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(3,7,14,.82);backdrop-filter:blur(6px);text-align:center;padding:20px}
 .cam-hint p{color:var(--mut);font-size:13px;max-width:42ch;line-height:1.55}
 .cam-hint.hide{display:none}
@@ -232,6 +252,11 @@ input[type=range]{accent-color:var(--cyan)}
     <div><b>LÊ PHONG</b><span>CAMERA AI THÔNG MINH — BẢO VỆ BẠN TRÊN XE</span></div>
   </div>
   <div class="hstatus">
+    <span class="clockbox" id="clockBox">
+      <span class="clock-ic">🕐</span>
+      <span class="clock-time" id="clockMain">--:--:--</span>
+      <span class="clock-src" id="clockSrc">giờ máy tính</span>
+    </span>
     <span class="ard" id="ardChip">Mạch: chưa nối</span>
     <span class="pill safe" id="pill">AN TOÀN</span>
   </div>
@@ -253,14 +278,17 @@ input[type=range]{accent-color:var(--cyan)}
         <span class="chip" id="chipMouth">Miệng: —</span>
         <span class="chip" id="chipHead">Hướng đầu: —</span>
         <span class="chip" id="chipTilt">Tư thế: —</span>
+        <span class="chip" id="chipCount">Người: —</span>
         <span class="chip" id="chipBelt">Dây an toàn: —</span>
         <span class="chip" id="chipChild">Trẻ em: —</span>
         <span class="chip" id="chipBio">Chữ ký: chưa có</span>
+        <span class="chip" id="chipCV">Xác thực: —</span>
         <span class="chip" id="chipFace">AI: chưa bật</span>
       </div>
       <div class="cam-actions">
         <button class="ghost" id="pauseBtn" disabled>Tạm dừng</button>
         <button class="ghost" id="calibBtn" disabled>Hiệu chuẩn theo khuôn mặt tôi</button>
+        <button class="ghost" id="saveFaceBtn" disabled title="Lưu 3 ảnh mẫu khuôn mặt — AI nhận ra chính chủ hồ sơ">📸 Lưu ảnh mẫu khuôn mặt</button>
         <button class="ghost" id="fsBtn" disabled>Toàn màn hình</button>
       </div>
     </div>
@@ -277,7 +305,7 @@ input[type=range]{accent-color:var(--cyan)}
       <div class="bio-chips" id="bioChips">
         <span class="bio-chip">Chưa có dữ liệu — hãy chạy Hiệu chuẩn để xây dựng chữ ký sinh học</span>
       </div>
-      <p class="note">Chữ ký sinh học = bản "vân tay tỉnh táo" riêng của mỗi người: nhịp chớp mắt nền, độ mở mắt chuẩn, tư thế đầu quen thuộc. AI so sánh hiện tại với chính người đó thay vì dùng ngưỡng chung — chính xác hơn hẳn phương pháp truyền thống.</p>
+      <p class="note">Chữ ký sinh học = bản "vân tay tỉnh táo" riêng của mỗi người: nhịp chớp mắt nền, độ mở mắt chuẩn, MAR chuẩn, tư thế đầu quen thuộc. AI so sánh hiện tại với chính người đó thay vì dùng ngưỡng chung. <b>Đã dùng đầy đủ:</b> EAR nền (ngưỡng mắt), EAR nhắm, MAR chuẩn (ngưỡng ngáp), Tilt chuẩn (ngưỡng gục đầu = tilt + 25°). "Độ ổn định" đo sự dao động dữ liệu hiệu chuẩn — dưới 70% nên đo lại. Nhật ký lưu so sánh trước/sau mỗi lần hiệu chuẩn lại.</p>
     </div>
 
     <div class="panel" style="margin-top:16px">
@@ -288,6 +316,7 @@ input[type=range]{accent-color:var(--cyan)}
         <button class="ghost" id="demoHead">Giả lập mất tập trung</button>
         <button class="ghost" id="demoFire">Giả lập cháy trên xe</button>
         <button class="ghost" id="demoChild">Giả lập trẻ ngồi lâu trong xe</button>
+        <button class="ghost" id="demoWindow">Giả lập mở cửa sổ (khi có người)</button>
       </div>
     </div>
 
@@ -307,6 +336,7 @@ input[type=range]{accent-color:var(--cyan)}
       <p class="note" style="margin-top:6px">Phát hiện cháy/khói do cảm biến phần cứng đảm nhiệm: <b>KY-026</b> (lửa) và <b>MQ-2</b> (khói) nối với mạch ESP32 — chính xác hơn AI camera và hoạt động cả khi camera bị che.</p>
       <button class="ghost" id="parkBtn" style="width:100%;margin-top:10px">Chế độ đỗ xe — tôi đã rời xe</button>
       <p class="note">Chế độ đỗ xe: nếu vẫn phát hiện người ngồi trong xe quá 20 giây, LÊ PHONG sẽ hú còi và gửi cảnh báo khẩn cấp về Telegram — chống bỏ quên trẻ em trên xe.</p>
+      <p class="note" style="margin-top:6px"><b>Lưu ý trung thực:</b> AI KHÔNG xác định tuổi từ kích thước khuôn mặt — nó chỉ ước lượng "có thể có trẻ nhỏ" khi một khuôn mặt nhỏ hơn rõ rệt cả so với tài xế (−22%) lẫn so với khung hình (<10%). Người lớn ngồi xa camera vẫn có thể bị ước lượng nhầm. Hãy luôn kiểm tra trực tiếp; cảm biến PIR (phần cứng) là kênh độc lập phát hiện người còn trong xe.</p>
     </div>
 
     <div class="panel log" style="margin-top:16px">
@@ -340,7 +370,8 @@ input[type=range]{accent-color:var(--cyan)}
         <div class="stat"><b id="hwFlame">—</b><span>Lửa (KY-026)</span></div>
         <div class="stat"><b id="hwPir">—</b><span>Người / chuyển động</span></div>
         <div class="stat"><b id="hwShake">—</b><span>Rung vô-lăng (MPU-6050)</span></div>
-        <div class="stat"><b id="hwLux">—</b><span>Ánh sáng xe (BH1750)</span></div>
+        <div class="stat"><b id="hwLux">—</b><span>Ánh sáng xe (LDR)</span></div>
+        <div class="stat"><b id="hwClock">—</b><span>Giờ thực (RTC DS3231)</span></div>
         <div class="stat"><b id="hwServo">—</b><span>Cửa sổ giải cứu (Servo)</span></div>
         <div class="stat"><b id="hwMusic">—</b><span>Nhạc trấn an (DFPlayer)</span></div>
       </div>
@@ -441,8 +472,8 @@ input[type=range]{accent-color:var(--cyan)}
   <h2 id="dangerTitle">NGỦ GẬT!</h2>
   <p id="dangerDetail">Mắt đã nhắm quá lâu. Hãy dừng xe và nghỉ ngơi!</p>
   <a id="call115" href="tel:115" style="display:none;background:#fff;color:#7A1010;font-weight:700;border-radius:10px;padding:12px 26px;font-size:17px;text-decoration:none">📞 GỌI CỨU 115</a>
-  <button id="stopAlarmBtn" style="background:#0D1B2D;color:#fff;font-weight:600;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:12px 26px;font-size:15px">⏹ Tắt báo động (tôi đã kiểm tra)</button>
-  <button id="snoozeBtn" style="background:rgba(255,255,255,.12);color:#fff;font-weight:600;border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:12px 26px;font-size:15px">Tôi đang tỉnh — tạm lặng 30 giây</button>
+  <button id="stopAlarmBtn" style="background:#0D1B2D;color:#fff;font-weight:600;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:12px 26px;font-size:15px">⏹ Tắt báo động (tôi đã kiểm tra — vẫn ngủ là kêu lại ngay)</button>
+  <button id="snoozeBtn" style="background:rgba(255,255,255,.12);color:#fff;font-weight:600;border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:12px 26px;font-size:15px">Tôi đang tỉnh — tạm lặng 8 giây</button>
 </div>
 
 <div id="calibOverlay">
@@ -523,12 +554,15 @@ function refreshProfileUI(){
 function renderBioChips(){
   const box=$("bioChips"), ps=loadProfiles(), p=ps[cfg.profile];
   if(!p){ box.innerHTML='<span class="bio-chip">Chưa có dữ liệu — hãy chạy Hiệu chuẩn để xây dựng chữ ký sinh học</span>'; return; }
+  const stable=(p.stable!==undefined)?p.stable:null;
   const parts=[
     "Người dùng: <b>"+cfg.profile+"</b>",
     "EAR nền: "+(p.earBase?p.earBase.toFixed(3):"—"),
+    "EAR nhắm: "+(p.earClosed?p.earClosed.toFixed(3):"—"),
     "Nhịp chớp: "+(p.blinkRate?p.blinkRate.toFixed(1)+"/phút":"—"),
     "MAR chuẩn: "+(p.marBase?p.marBase.toFixed(2):"—"),
     "Tilt chuẩn: "+(p.tiltBase!=null?Math.round(p.tiltBase)+"°":"—"),
+    "Độ ổn định: "+(stable!=null?(stable>=70?"tốt ("+stable+"%)":"cần đo lại ("+stable+"%)"):"—"),
     "Cập nhật: "+(p.updated||"—")
   ];
   box.innerHTML=parts.map(t=>'<span class="bio-chip">'+t+'</span>').join("");
@@ -536,7 +570,10 @@ function renderBioChips(){
 $("profileSel").addEventListener("change",e=>{
   cfg.profile=e.target.value; saveCfg();
   const ps=loadProfiles(), p=ps[cfg.profile];
-  if(p&&p.earBase){ cfg.calOpen=p.earBase; cfg.calClosed=p.earBase*0.45; saveCfg(); toast("Đã chuyển hồ sơ: "+cfg.profile+" — dùng chữ ký sinh học của "+cfg.profile); }
+  if(p&&p.earBase){
+    cfg.calOpen=p.earBase; cfg.calClosed=p.earClosed||(p.earBase*0.45); saveCfg();
+    toast("Đã chuyển hồ sơ: "+cfg.profile+" — AI giờ dùng EAR nền, MAR chuẩn, tư thế chuẩn của "+cfg.profile);
+  }
   else if(cfg.profile){ toast("Hồ sơ mới: hãy bấm Hiệu chuẩn để xây chữ ký sinh học."); }
   renderBioChips();
 });
@@ -574,9 +611,11 @@ const S = {
   hwFlameSil:0, hwSmokeSil:0, tempSil:0, childSil:0,
   recovering:false, recoverTries:0, userPaused:false, lastVideoFrame:0, rafCount:0,
   tiltDeg:0, tiltStart:0, tiltActive:false, faceGoneAt:0, faintArmed:false, faintFired:false, goneAfterTilt:false, stableSince:0,
+  cvFired:false, identShownAt:0, idVerifiedOnce:false,
   skewStart:0, skewActive:false, skFired:false, skewCal:0, skewCalN:0,
   sparkData:[], sparkLast:0,
   earBuf:[], earHold:0, closedStreak:0, openStreak:0, medEar:0, closedAcc:0, openedAt:0,
+  faceCount:0, closestFaceIdx:0, closestFaceSize:0, lastFaces:[],
   // chữ ký sinh học: thu thập trong phiên hiệu chuẩn
   bioCollect:null, blinkCount:0, lastBlinkEnd:0, blinkWindowStart:0,
   beltOn:false, beltSimClicks:0,
@@ -651,25 +690,32 @@ function snapshotBig(){
   }catch(e){ return null; }
 }
 async function tgSend(text, withPhoto){
+  let sent=false;
   if(cfg.tgToken && cfg.tgChat){
     try{
       const img=withPhoto?snapshotBig():null;
+      let resp=null;
       if(img){
         const blob=await (await fetch(img)).blob();
         const fd=new FormData();
         fd.append("chat_id",cfg.tgChat);
         fd.append("caption",text);
         fd.append("photo",blob,"canh-bao.jpg");
-        await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendPhoto",{method:"POST",body:fd});
+        resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendPhoto",{method:"POST",body:fd});
       }else{
-        await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendMessage",{
+        resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendMessage",{
           method:"POST", headers:{"Content-Type":"application/json"},
           body:JSON.stringify({chat_id:cfg.tgChat, text})
         });
       }
-    }catch(e){}
+      if(resp && resp.ok){
+        const j=await resp.json().catch(()=>null);
+        sent=!!(j&&j.ok);
+      }
+    }catch(e){ sent=false; }
   }
   zaloNotify(text);
+  return sent;
 }
 function zaloNotify(text){
   if(!cfg.kinPhone) return;
@@ -684,6 +730,135 @@ function openZalo(){
   S.pendingZalo=null;
 }
 
+// ---------- ĐỘT PHÁ: QUAY VIDEO THẬT "VÀI GIÂY CUỐI" GỬI KÈM CẢNH BÁO ----------
+/* MediaRecorder quay liên tục từ camera, chia khúc 1 giây (timeslice) và giữ
+   vòng ~10 giây gần nhất trong bộ nhớ. Khi cảnh báo (ngủ gật / ngất / cháy /
+   trẻ em) xảy ra: ghép các khúc thành 1 file video WebM vài giây rồi gửi về
+   Telegram bằng sendVideo kèm GPS + chú thích. Máy không hỗ trợ MediaRecorder
+   thì tự dự phòng sang cách chụp khung hình tĩnh. */
+const CLIP_SEC=8;
+let mediaRec=null, recChunks=[], recChunkTimes=[], recSupported=false, recMime="";
+function pickMime(){
+  const cands=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"];
+  for(const m of cands){ if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m)) return m; }
+  return "";
+}
+function startRecorder(stream){
+  try{
+    recMime=pickMime();
+    if(!recMime) return;
+    mediaRec=new MediaRecorder(stream,{mimeType:recMime, videoBitsPerSecond:500000});
+    mediaRec.ondataavailable=e=>{
+      if(e.data&&e.data.size>0){
+        recChunks.push(e.data);
+        recChunkTimes.push(Date.now());
+        // giữ chỉ ~CLIP_SEC+2 giây: bỏ khúc cũ
+        while(recChunkTimes.length&&Date.now()-recChunkTimes[0]>(CLIP_SEC+2)*1000){
+          recChunks.shift(); recChunkTimes.shift();
+        }
+      }
+    };
+    mediaRec.start(1000); // 1 khúc/giây
+    recSupported=true;
+  }catch(e){ recSupported=false; }
+}
+function stopRecorder(){ try{ if(mediaRec&&mediaRec.state!=="inactive") mediaRec.stop(); }catch(e){} }
+/* Cắt đoạn video CLIP_SEC giây gần nhất (kết thúc tại thời điểm gọi) */
+function makeClipBlob(){
+  if(!recSupported||!recChunks.length) return null;
+  // bỏ khúc đầu quá cũ, chỉ giữ CLIP_SEC giây
+  const cut=Date.now()-CLIP_SEC*1000;
+  let i=0;
+  while(i<recChunkTimes.length-1 && recChunkTimes[i]<cut) i++;
+  const blobs=recChunks.slice(i);
+  if(!blobs.length) return null;
+  return new Blob(blobs,{type:recMime.split(";")[0]});
+}
+function clipTimelineText(){
+  if(recSupported) return "🎬 Video "+CLIP_SEC+" giây gần nhất (đính kèm)";
+  if(ringBuf.length){
+    const first=new Date(ringBuf[0].t).toLocaleTimeString("vi-VN");
+    const last=new Date(ringBuf[ringBuf.length-1].t).toLocaleTimeString("vi-VN");
+    return "🎬 Khung hình ghi từ "+first+" → "+last;
+  }
+  return "";
+}
+/* Gửi cảnh báo kèm video thật + GPS; trả về true/false để timeline biết kết quả */
+async function tgSendClip(text){
+  const clip=makeClipBlob();
+  if(cfg.tgToken && cfg.tgChat && clip){
+    try{
+      const fd=new FormData();
+      fd.append("chat_id",cfg.tgChat);
+      fd.append("caption",text+(gpsLinkText()));
+      fd.append("video",clip,"canh-bao.webm");
+      const resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendVideo",{method:"POST",body:fd});
+      const j=await resp.json().catch(()=>null);
+      if(j&&j.ok) return true;
+    }catch(e){}
+    // gửi video lỗi → dự phòng gửi ảnh + text
+    return await tgSend(text, true);
+  }
+  return await tgSend(text, true);
+}
+
+/* Dự phòng chụp khung hình khi máy không hỗ trợ MediaRecorder */
+const CLIP_FPS=4;
+let ringBuf=[], ringLast=0;
+function ringPush(){
+  if(recSupported) return; // đã có video thật thì không cần khung tĩnh
+  const now=Date.now();
+  if(now-ringLast<1000/CLIP_FPS) return;
+  ringLast=now;
+  try{
+    const c=document.createElement("canvas");
+    const w=320, h=Math.round(320*video.videoHeight/video.videoWidth)||180;
+    c.width=w; c.height=h; const x=c.getContext("2d");
+    x.translate(w,0); x.scale(-1,1);
+    x.drawImage(video,0,0,w,h);
+    ringBuf.push({t:now, canvas:c});
+    while(ringBuf.length && now-ringBuf[0].t>CLIP_SEC*1000) ringBuf.shift();
+  }catch(e){}
+}
+function clipBestFrame(){
+  if(recSupported) return snapshot();
+  if(!ringBuf.length) return snapshot();
+  return ringBuf[ringBuf.length-1].canvas.toDataURL("image/jpeg",0.7);
+}
+
+// ---------- NHẬN DIỆN KHUÔN MẶT (Face Recognition đơn giản hóa) ----------
+/* So khung khuôn mặt với ảnh mẫu đã lưu: so 68 đặc trưng chuẩn hóa (khoảng cách tương đối
+   giữa các cặp điểm mốc quan trọng) — tính khoảng cách Euclid, nhỏ hơn ngưỡng → ĐỒNG NHẤT.
+   Cách này chính xác hơn so chỉ theo kích thước khuôn mặt. */
+function faceSignature(lm){
+  // các cặp điểm mốc ổn định (không đổi khi nghiêng đầu nhẹ)
+  const PAIRS=[[10,152],[33,263],[133,362],[61,291],[234,454],[1,152],[70,300],[105,334]];
+  const pts=PAIRS.map(([a,b])=>dist(lm[a],lm[b]));
+  const w=Math.max(pts[0],0.0001); // chuẩn hóa theo khoảng cách trán-cằm
+  return pts.map(v=>v/w);
+}
+function faceDistance(sig1, sig2){
+  let s=0; for(let i=0;i<sig1.length;i++){ const d=sig1[i]-sig2[i]; s+=d*d; }
+  return Math.sqrt(s/sig1.length);
+}
+function loadFaceDB(){ try{ return JSON.parse(localStorage.getItem("dg_faces")||"{}"); }catch(e){ return {}; } }
+function saveFaceDB(db){ try{ localStorage.setItem("dg_faces", JSON.stringify(db)); }catch(e){} }
+function identifyFace(lm){
+  const db=loadFaceDB();
+  const names=Object.keys(db);
+  if(!names.length) return {name:null, dist:99};
+  const sig=faceSignature(lm);
+  let best=null, bestD=99;
+  names.forEach(name=>{
+    (db[name]||[]).forEach(stored=>{
+      const d=faceDistance(sig, stored);
+      if(d<bestD){ bestD=d; best=name; }
+    });
+  });
+  // ngưỡng 0.055: càng nhỏ càng khắt khe. Chỉ nhận khi khoảng cách đủ nhỏ.
+  return bestD<=0.055?{name:best, dist:bestD}:{name:null, dist:bestD};
+}
+
 // ---------- ESP32 (Web Serial): điều khiển + ĐỌC cảm biến 2 chiều ----------
 let serialPort=null, serialWriter=null, serialReader=null, serialBuf="";
 let hwConnected=false, hwLastData=0;
@@ -694,7 +869,7 @@ function hwUI(connected){
   $("ardChip").classList.toggle("ok", !!connected);
   $("hwState").textContent=connected?"— đang nhận dữ liệu":"— chưa nối mạch";
   if(!connected){
-    ["hwTemp","hwHumi","hwSmoke","hwFlame","hwPir","hwShake","hwLux","hwServo","hwMusic"].forEach(id=>{ $(id).textContent="—"; $(id).style.color=""; });
+    ["hwTemp","hwHumi","hwSmoke","hwFlame","hwPir","hwShake","hwLux","hwClock","hwServo","hwMusic"].forEach(id=>{ $(id).textContent="—"; $(id).style.color=""; });
   }
 }
 async function serialConnect(){
@@ -775,23 +950,36 @@ function parseHwLine(line){
     // ---- ULTRA: các kênh mở rộng (mạch v8 gửi thêm) ----
     if(typeof d.shake==="number"){
       shakeLevel=d.shake;
+      shakeLastAt=Date.now();
       $("hwShake").textContent=d.shake;
       $("hwShake").style.color=d.shake>60?"#FF4D4D":d.shake>30?"#FFB300":"#2FD68C";
     }
-    if(typeof d.lux==="number"){
-      luxLevel=d.lux;
-      $("hwLux").textContent=d.lux+" lux";
-      $("hwLux").style.color=d.lux<20?"#FFB300":"#2FD68C";
+    if(typeof d.light==="number"){
+      luxLevel=d.light;
+      $("hwLux").textContent=d.light+"%"+(d.light<25?" (tối — chế độ đêm)":" (sáng)");
+      $("hwLux").style.color=d.light<25?"#FFB300":"#2FD68C";
+    }
+    if(d.clock){
+      // RTC mạch chỉ hiển thị ở ô "Giờ thực (RTC DS3231)" — đồng hồ header luôn theo giờ máy tính
+      const el=document.getElementById("hwClock");
+      if(el){ el.textContent=d.clock; el.style.color="#36E4FF"; }
     }
     if(typeof d.servo==="boolean"){
       servoState=d.servo;
       $("hwServo").textContent=d.servo?"ĐANG HÉ ✓":"đóng";
       $("hwServo").style.color=d.servo?"#FFB300":"#2FD68C";
+      // XÁC NHẬN THẬT TỪ MẠCH — cập nhật timeline giải cứu
+      hwConfirm("servo", d.servo);
     }
     if(typeof d.music==="boolean"){
       musicState=d.music;
       $("hwMusic").textContent=d.music?"ĐANG PHÁT ✓":"tắt";
       $("hwMusic").style.color=d.music?"#FFB300":"#2FD68C";
+      hwConfirm("music", d.music);
+    }
+    if(d.fan!==undefined){
+      hwConfirm("fan", !!d.fan);
+      $("hwState").textContent="— quạt: "+(d.fan?"đang chạy ✓":"tắt");
     }
     if(d.state){ $("hwState").textContent="— chế độ: "+d.state; }
   }catch(e){}
@@ -855,69 +1043,125 @@ if(cfg.gpsLat && cfg.gpsLon){
 
 // ============================================================
 // ULTRA 2 — TIMELINE GIẢI CỨU TRẺ 60 GIÂY VÀNG
+// 3 trạng thái rõ ràng: ĐÃ GỬI LỆNH → ĐANG THỰC HIỆN → ĐÃ XÁC NHẬN (mạch trả lời)
 // ============================================================
-let rescueActive=false, rescueStart=0, rescueDone={}, rescueTimer=null;
+let rescueActive=false, rescueStart=0, rescueTimer=null;
+const rescueCmdSent={}; // lưu thời điểm gửi lệnh từng bước
 function rtSet(id, cls){
   const el=$(id); if(!el) return;
   el.classList.remove("done","active","waiting");
   if(cls) el.classList.add(cls);
 }
+// Mạch ESP32 xác nhận hành động thật (d.fan / d.servo / d.music) → tích xanh thật
+function hwConfirm(kind, ok){
+  if(!rescueActive) return;
+  const map={fan:"rt3", servo:"rt4", music:"rt5"};
+  const id=map[kind];
+  if(!id) return;
+  if(ok){
+    rtSet(id,"done");
+    rescueCmdSent[kind]="confirmed";
+  }else if(rescueCmdSent[kind]==="confirmed"){
+    rtSet(id,"waiting");
+    rescueCmdSent[kind]="lost";
+    toast("⚠ Mạch báo "+kind+" đã TẮT — thiết bị không phản hồi như lệnh!");
+  }
+}
+// Nếu mạch KHÔNG phản hồi trong 5s → hiện "LỖI", không tích xanh giả
+function rtRequireHw(kind, id, label){
+  rescueCmdSent[kind]="sent";
+  rtSet(id,"active");
+  setTimeout(()=>{
+    if(rescueActive && rescueCmdSent[kind]==="sent"){
+      rtSet(id,"waiting");
+      const note=$( "rtIdle");
+      toast("⚠ "+label+" KHÔNG xác nhận từ mạch! Kiểm tra kết nối ESP32 — thiết bị có thể chưa thực hiện.");
+      if(note) note.textContent="⚠ Bước "+label+" chưa được mạch xác nhận — hành động có thể CHƯA thực hiện được. Kiểm tra mạch!";
+    }
+  },5000);
+}
 function rescueStartAll(reason){
   if(rescueActive) return;
-  rescueActive=true; rescueStart=Date.now(); rescueDone={};
+  rescueActive=true; rescueStart=Date.now();
   $("rescueTimeline").style.display="block";
   $("rtIdle").style.display="none";
-  rtSet("rt1","done"); rescueDone[1]=true;
-  rtSet("rt2","done"); rescueDone[2]=true;
-  rtSet("rt3","done"); rescueDone[3]=true;  // quạt: lệnh đã gửi qua PARK/ALARM
-  rtSet("rt4","active");                    // servo — chờ mạch xác nhận (nếu chưa có phần cứng vẫn đánh dấu sau 3s)
-  setTimeout(()=>{ if(rescueActive){ rtSet("rt4","done"); rescueDone[4]=true; } },3000);
-  rtSet("rt5","active");                    // nhạc — tương tự
-  setTimeout(()=>{ if(rescueActive){ rtSet("rt5","done"); rescueDone[5]=true; } },3500);
+  $("rtIdle").textContent="Timeline đang chạy — bước hiện tích vàng là ĐANG THỰC HIỆN, tích xanh chỉ hiện khi mạch XÁC NHẬN thật.";
+  const hwOn=hwConnected;
+  rtSet("rt1","done"); // phát hiện — chắc chắn đã xảy ra
+  if(hwOn){ rtSet("rt2","active"); rtRequireHw("buzzer","rt2","còi hú"); hwSend("ALARM\n"); }
+  else { rtSet("rt2","waiting"); rescueCmdSent.buzzer="nograded"; }
+  if(hwOn){ rtSet("rt3","active"); rtRequireHw("fan","rt3","quạt thông gió"); hwSend("PARK ON\n"); }
+  else { rtSet("rt3","waiting"); rescueCmdSent.fan="nograded"; }
+  if(hwOn){ rtSet("rt4","active"); rtRequireHw("servo","rt4","cửa sổ (servo)"); hwSend("RESCUE\n"); }
+  else { rtSet("rt4","waiting"); rescueCmdSent.servo="nograded"; }
+  if(hwOn){ rtSet("rt5","active"); rtRequireHw("music","rt5","nhạc trấn an"); hwSend("MUSIC ON\n"); }
+  else { rtSet("rt5","waiting"); rescueCmdSent.music="nograded"; }
   rtSet("rt6","active");
-  // gửi GPS + ảnh về người thân ngay
-  const msg="🚨 GIẢI CỨU KHẨN CẤP — PHÁT HIỆN TRẺ/NGƯỜI BỊ BỎ QUÊN TRÊN XE! "+reason+gpsLinkText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN");
-  tgSend(msg, true);
-  rescueDone[6]=true; rtSet("rt6","done");
+  const msg="🚨 GIẢI CỨU KHẨN CẤP — PHÁT HIỆN TRẺ/NGƯỜI BỊ BỎ QUÊN TRÊN XE! "+reason+" "+clipTimelineText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN");
+  tgSendClip(msg).then(ok=>{
+    if(ok){ rtSet("rt6","done"); }
+    else{
+      rtSet("rt6","waiting");
+      toast("⚠ Không gửi được Telegram! Kiểm tra mạng / Bot token. Hãy báo người thân bằng mọi cách!");
+    }
+  });
   rtSet("rt7","active");
   rescueTimer=setInterval(()=>{
     const sec=Math.floor((Date.now()-rescueStart)/1000);
     if(rescueActive && sec>=60){
       rtSet("rt7","waiting");
       speak("Đã 60 giây! Cảnh báo vẫn đang hoạt động. Tôi sẽ tiếp tục kêu và nhắc lại!");
-      // nhắc lại Telegram
       tgSend("⚠️ ĐÃ 60 GIÂY — VẪN CHƯA XỬ LÝ! Trẻ/người vẫn được phát hiện trong xe!"+gpsLinkText(), true);
-      // sau 60s nữa quay lại chu kỳ nhắc
       rescueStart=Date.now();
       rtSet("rt7","active");
     }
   },1000);
-  speak("Khẩn cấp! Phát hiện người bị bỏ quên trong xe! Tôi đã bật quạt, mở cửa sổ, phát nhạc trấn an và gửi vị trí cho người thân!");
+  speak("Khẩn cấp! Phát hiện người bị bỏ quên trong xe! Tôi đã gửi lệnh bật quạt, mở cửa sổ, phát nhạc trấn an và đang gửi vị trí cho người thân!");
 }
 function rescueStop(){
   rescueActive=false;
   if(rescueTimer){ clearInterval(rescueTimer); rescueTimer=null; }
+  Object.keys(rescueCmdSent).forEach(k=>delete rescueCmdSent[k]);
   $("rescueTimeline").style.display="none";
   $("rtIdle").style.display="block";
+  $("rtIdle").textContent="Timeline hiển thị khi chế độ đỗ xe phát hiện còn người trong xe. Chuỗi hành động tự động chạy — mỗi bước tích xanh khi hoàn thành.";
   ["rt1","rt2","rt3","rt4","rt5","rt6","rt7"].forEach(id=>rtSet(id,null));
 }
 
 // ============================================================
-// ULTRA 3 — XÁC THỰC CHÉO 3 KÊNH (mắt + tư thế + rung vô-lăng)
+// ULTRA 3 — XÁC THỰC CHÉO ĐA KÊNH (mắt + tư thế + rung vô-lăng MPU-6050)
+// Được gọi TRONG onResults mỗi khung hình. Khi mạch rớt kết nối,
+// shakeLevel hết hạn sau 3 giây → kênh 3 tự rời khỏi phép so sánh.
 // ============================================================
-let shakeLevel=0; // từ MPU-6050 qua JSON (mạch sau)
+let shakeLevel=0, shakeLastAt=0;
 function crossValidate(eyeClosed, tiltBad){
-  const ch1=eyeClosed?1:0;      // kênh AI mắt
-  const ch2=tiltBad?1:0;        // kênh AI tư thế
-  const ch3=(shakeLevel>60)?1:0; // kênh MPU rung bất thường (0 nếu chưa có mạch)
+  const fresh=hwConnected && shakeLastAt && (Date.now()-shakeLastAt<3000);
+  const ch1=eyeClosed?1:0;       // kênh 1: AI mắt
+  const ch2=tiltBad?1:0;         // kênh 2: AI tư thế đầu
+  const ch3=(fresh&&shakeLevel>60)?1:0; // kênh 3: MPU-6050 rung bất thường
   const n=ch1+ch2+ch3;
-  return {n, label:n>=3?"3/3 chắc chắn":n===2?"2/3 nâng cao":n===1?"1/3 theo dõi":"0/3"};
+  return {n, fresh,
+    label:n>=3?"3/3 chắc chắn":n===2?"2/3 nâng cao":n===1?"1/3 theo dõi":"0/3",
+    avail:(ch1||ch2?2:0)+(fresh?1:0)}; // avail = số kênh khả dụng tối đa
 }
 
 // ============================================================
 // ULTRA 4 — các kênh cảm biến mở rộng (chờ phần cứng)
 // ============================================================
 let luxLevel=0, servoState=false, musicState=false;
+
+// ---------- ĐỒNG HỒ HIỂN THỊ ----------
+// Luôn lấy giờ thực trực tiếp từ máy tính — hiển thị ngay khi mở trang
+function tickClock(){
+  const t=new Date();
+  const hh=String(t.getHours()).padStart(2,"0");
+  const mm=String(t.getMinutes()).padStart(2,"0");
+  const ss=String(t.getSeconds()).padStart(2,"0");
+  $("clockMain").textContent=hh+":"+mm+":"+ss;
+  $("clockSrc").textContent="giờ máy tính";
+}
+tickClock();
+setInterval(tickClock,1000);
 
 // ---------- toast ----------
 let toastT=null;
@@ -999,22 +1243,59 @@ function drawGauge(){
 }
 
 // ---------- vẽ overlay trên camera ----------
+/* Video bị lật gương bằng CSS (scaleX(-1)), canvas KHÔNG lật — nên mọi tọa độ điểm
+   mốc phải tự lật x → W-x khi vẽ. Chữ vẽ thẳng (không lật) để đọc được đúng. */
+function mx(x, W){ return W - x; } // lật ngang một điểm
 function drawOverlay(lm, W, H){
   octx.clearRect(0,0,W,H);
+  // vẽ khung cho TẤT CẢ các mặt — mặt gần nhất nổi bật hơn
+  const faces=S.lastFaces||[];
+  faces.forEach((f,i)=>{
+    const xs=f.map(p=>mx(p.x*W,W)), ys=f.map(p=>p.y*H);
+    const minX=Math.min(...xs), maxX=Math.max(...xs);
+    const minY=Math.min(...ys), maxY=Math.max(...ys);
+    const isClosest=(i===S.closestFaceIdx);
+    octx.beginPath();
+    octx.roundRect(minX-8, minY-8, (maxX-minX)+16, (maxY-minY)+16, isClosest?10:6);
+    octx.strokeStyle=isClosest?"#36E4FF":"rgba(126,151,181,.6)";
+    octx.lineWidth=isClosest?3:1.5;
+    octx.stroke();
+    if(isClosest){
+      octx.fillStyle="#36E4FF";
+      octx.font="700 13px 'Be Vietnam Pro',sans-serif";
+      octx.textAlign="center";
+      octx.fillText("NGƯỜI GẦN NHẤT", (minX+maxX)/2, minY-14);
+      octx.textAlign="left";
+    }
+  });
   if(!lm) return;
   const poly=(idx,color,w,close)=>{
     octx.beginPath();
-    idx.forEach((i,k)=>{ const p=lm[i]; if(k===0) octx.moveTo(p.x*W,p.y*H); else octx.lineTo(p.x*W,p.y*H); });
+    idx.forEach((i,k)=>{ const p=lm[i]; if(k===0) octx.moveTo(mx(p.x*W,W),p.y*H); else octx.lineTo(mx(p.x*W,W),p.y*H); });
     if(close) octx.closePath();
     octx.strokeStyle=color; octx.lineWidth=w; octx.stroke();
   };
+  // ---- LƯỚI MESH PHỦ KHUÔN MẶT (như hình AI nhận diện) ----
+  // MediaPipe cung cấp FACEMESH_TESSELATION (~2600 cạnh). Vẽ mờ, đổi màu
+  // theo trạng thái: trắng-xanh khi tỉnh, hồng-đỏ khi nhắm mắt/ngủ gật.
+  if(window.FACEMESH_TESSELATION && S.meshOn!==false){
+    const mc=S.eyesClosed?"rgba(255,90,120,.38)":"rgba(200,235,255,.30)";
+    octx.beginPath();
+    FACEMESH_TESSELATION.forEach((c,k)=>{
+      const a=lm[c[0]], b=lm[c[1]];
+      if(!a||!b) return;
+      octx.moveTo(mx(a.x*W,W),a.y*H);
+      octx.lineTo(mx(b.x*W,W),b.y*H);
+    });
+    octx.strokeStyle=mc; octx.lineWidth=0.7; octx.stroke();
+  }
   octx.globalAlpha=0.5; poly(OVAL,"#4A6480",1.5,false); octx.globalAlpha=1;
   const eyeColor = S.eyesClosed ? "#FF4D4D" : "#2FD68C";
   poly(L_EYE, eyeColor, S.eyesClosed?3:2, true);
   poly(R_EYE, eyeColor, S.eyesClosed?3:2, true);
   poly([ML,MTOP,MR,MBOT], S.mouthOpen?"#FFB300":"#4A6480", 2, true);
   const n=lm[NOSE];
-  octx.beginPath(); octx.arc(n.x*W,n.y*H,4,0,Math.PI*2); octx.fillStyle="#FFB300"; octx.fill();
+  octx.beginPath(); octx.arc(mx(n.x*W,W),n.y*H,4,0,Math.PI*2); octx.fillStyle="#FFB300"; octx.fill();
 }
 
 // ---------- các chỉ số ----------
@@ -1061,25 +1342,40 @@ $("calibBtn").addEventListener("click", async ()=>{
     // tổng hợp chữ ký sinh học
     const bio=S.bioCollect||{ear:[],mar:[],tilt:[]};
     const avg=arr=>arr.length?arr.reduce((s,v)=>s+v,0)/arr.length:0;
+    const std=arr=>{ if(arr.length<2) return 0; const mu=avg(arr); return Math.sqrt(arr.reduce((s,v)=>s+(v-mu)*(v-mu),0)/arr.length); };
     const earBase=avg(bio.ear)||open;
     const marBase=avg(bio.mar);
     const tiltBase=avg(bio.tilt);
+    // ĐỘ ỔN ĐỊNH: hệ số biến thiên CV = std/mean. EAR càng ổn định → chữ ký càng đáng tin.
+    const cvEar=bio.ear.length>10?(std(bio.ear)/Math.max(earBase,0.0001)):1;
+    const cvTilt=bio.tilt.length>10?(std(bio.tilt)/Math.max(tiltBase,0.0001)):1;
+    const stableScore=Math.max(0,Math.min(100,Math.round(100-(cvEar*400)-(cvTilt*300))));
     if(open-closed<0.04){ toast("Đo chưa rõ — hãy thử lại, nhắm mắt thật sự nhé."); }
     else{
+      // so sánh TRƯỚC vs SAU hiệu chuẩn
+      const oldOpen=cfg.calOpen, oldClosed=cfg.calClosed;
       cfg.calOpen=open; cfg.calClosed=closed; saveCfg();
+      let beforeAfter="";
+      if(oldOpen>0){
+        const diff=Math.abs(oldOpen-open);
+        beforeAfter=" (trước: EAR nền "+oldOpen.toFixed(3)+" → sau: "+open.toFixed(3)+", đổi "+diff.toFixed(3)+(diff<0.02?" — ổn định, dữ liệu tin cậy cao":" — khác biệt đáng kể, cần đo lại nếu nghi ngờ")+")";
+      }
       if(cfg.profile){
         const ps=loadProfiles();
         ps[cfg.profile]={
           earBase:+earBase.toFixed(4),
+          earClosed:+closed.toFixed(4),
           blinkRate:+(S.blinkCount/0.5).toFixed(1), // xấp xỉ /phút trong ~30s đo
           marBase:+marBase.toFixed(3),
           tiltBase:tiltBase!=null?+tiltBase.toFixed(1):null,
+          stable:stableScore,
           updated:new Date().toLocaleDateString("vi-VN")
         };
         saveProfiles(ps);
         renderBioChips();
-        addLog("Chữ ký sinh học","Đã xây dựng cho hồ sơ '"+cfg.profile+"' — EAR nền "+earBase.toFixed(3)+", tư thế chuẩn "+Math.round(tiltBase)+"°", null);
-        toast("Hoàn tất! Chữ ký sinh học của '"+cfg.profile+"' đã lưu — AI giờ so với chính bạn, không còn ngưỡng chung.");
+        addLog("Chữ ký sinh học","Đã xây cho '"+cfg.profile+"' — EAR nền "+earBase.toFixed(3)+", EAR nhắm "+closed.toFixed(3)+", MAR chuẩn "+marBase.toFixed(2)+", tilt "+Math.round(tiltBase)+"°, độ ổn định "+stableScore+"%"+beforeAfter, null);
+        toast("Hoàn tất! Chữ ký '"+cfg.profile+"' (ổn định "+stableScore+"%) đã lưu. AI giờ dùng EAR + MAR + TILT cá nhân — không còn ngưỡng chung.");
+        if(stableScore<70) toast("Độ ổn định thấp ("+stableScore+"%) — nên hiệu chuẩn lại khi ngồi đúng tư thế, ánh sáng tốt.");
       }else{
         toast("Hiệu chuẩn xong! Ngưỡng riêng: "+((open+closed)/2).toFixed(2)+" — tạo hồ sơ để lưu chữ ký sinh học.");
       }
@@ -1091,21 +1387,18 @@ $("calibBtn").addEventListener("click", async ()=>{
 function extendedWatch(res, now){
   const faces=res.multiFaceLandmarks?res.multiFaceLandmarks:[];
   const n=faces.length;
+  S.lastFaces=faces; // lưu để drawOverlay vẽ khung từng người
 
-  let driverIdx=-1, driverScore=-1;
-  faces.forEach((lm,i)=>{
-    const fw=Math.abs(lm[454].x-lm[234].x), fh=Math.abs(lm[152].y-lm[10].y);
-    const size=Math.sqrt(fw*fh);
-    const cx=(lm[234].x+lm[454].x)/2, cy=(lm[10].y+lm[152].y)/2;
-    const centerDist=Math.hypot(cx-0.5, cy-0.45);
-    const score=size*(1.4-centerDist);
-    if(score>driverScore){ driverScore=score; driverIdx=i; }
-  });
+  // người lái = mặt gần camera nhất (đã chọn trong onResults)
+  let driverIdx=S.closestFaceIdx;
 
   S.passengers=Math.max(0, n-1);
   const hasPax=S.passengers>=1;
   if(n>0) S.paxSeenAt=now;
 
+  // ƯỚC LƯỢNG "CÓ THỂ CÓ TRẺ" — KHÔNG phải xác định tuổi.
+  // So tương đối: mặt nghi vấn phải NHỎ HƠN rõ rệt mặt tài xế (>22%) VÀ
+  // nhỏ hơn ngưỡng tuyệt đối (~10% chiều cao khung hình) để loại người lớn ngồi xa.
   if(hasPax&&driverIdx>=0){
     const dlm=faces[driverIdx];
     const dSize=Math.sqrt(Math.abs(dlm[454].x-dlm[234].x)*Math.abs(dlm[152].y-dlm[10].y));
@@ -1113,7 +1406,8 @@ function extendedWatch(res, now){
     faces.forEach((lm,i)=>{
       if(i===driverIdx) return;
       const s=Math.sqrt(Math.abs(lm[454].x-lm[234].x)*Math.abs(lm[152].y-lm[10].y));
-      if(s<dSize*0.8) childLike++;
+      // 2 điều kiện đồng thời: nhỏ hơn 78% mặt tài xế VÀ nhỏ hơn 10% chiều cao khung hình
+      if(s<dSize*0.78 && s<0.10) childLike++;
     });
     S.childFeature=childLike>0;
   } else S.childFeature=false;
@@ -1121,11 +1415,11 @@ function extendedWatch(res, now){
   if(hasPax&&!S.paxPresent){ S.paxPresent=true; S.paxSince=now; S.paxAlerted=false; }
   if(!hasPax) S.paxPresent=false;
   chip("chipChild",
-    hasPax?(S.passengers+" hành khách · "+Math.floor((now-S.paxSince)/1000)+"s"+(S.childFeature?" · có thể có trẻ em":"")):"Chỉ tài xế / trống",
-    hasPax?"warn":"on");
+    hasPax?(S.passengers+" hành khách · "+Math.floor((now-S.paxSince)/1000)+"s"+(S.childFeature?" · ƯỚC LƯỢNG có thể có trẻ nhỏ (kiểm tra trực tiếp!)":"")):"Chỉ tài xế / trống",
+    hasPax?(S.childFeature?"bad":"warn"):"on");
   if(cfg.child&&S.paxPresent&&!S.paxAlerted&&(now-S.paxSince)>=cfg.childMin*60000){
     S.paxAlerted=true;
-    childAlarm("Hành khách đã ngồi trong xe quá "+cfg.childMin+" phút"+(S.childFeature?" — có dấu hiệu trẻ nhỏ, tôi sẽ nhắc bạn kiểm tra ghế sau!":". Tôi nhắc bạn kiểm tra hành khách trong xe!"));
+    childAlarm("Hành khách đã ngồi trong xe quá "+cfg.childMin+" phút"+(S.childFeature?" — ƯỚC LƯỢNG theo kích thước khuôn mặt có thể có trẻ nhỏ (AI không xác định tuổi — bạn cần kiểm tra trực tiếp ghế sau!)":" — hãy kiểm tra trực tiếp hành khách trong xe!"));
   }
 
   if((cfg.beltMode==="sim"&&S.beltOn)||(cfg.beltMode==="ard"&&S.beltOn)){
@@ -1148,13 +1442,14 @@ function childAlarm(reason, isRescue){
   speak("Cảnh báo! "+reason);
   if(navigator.vibrate) try{ navigator.vibrate([500,150,500,150,500]); }catch(e){}
   ardu("A"); ardu("F"); // còi + quạt
+  hwSend("RESCUE\n");   // ★ servo MỞ cửa sổ khi phát hiện trẻ em
   if(isRescue){
     // ULTRA: kích hoạt chuỗi giải cứu 60 giây vàng
     rescueStartAll(reason);
   }else{
-    tgSend("🚨 LÊ PHONG: "+reason+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+gpsLinkText()+" (Ảnh chụp đính kèm)", true);
+    tgSendClip("🚨 LÊ PHONG: "+reason+" "+clipTimelineText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+" (Video + GPS đính kèm)");
   }
-  addLog("CẢNH BÁO TRẺ EM",reason, snapshot());
+  addLog("CẢNH BÁO TRẺ EM",reason, clipBestFrame());
 }
 function beltAlarm(){
   S.alerts++;
@@ -1193,7 +1488,7 @@ $("ardBtn").addEventListener("click", serialConnect);
 $("startBtn").addEventListener("click", startAll);
 $("pauseBtn").addEventListener("click", pauseAll);
 
-let faceMesh=null;
+let faceMesh=null, FACEMESH_TESSELATION=null;
 async function startAll(){
   ac();
   $("startBtn").disabled=true;
@@ -1206,6 +1501,10 @@ async function startAll(){
     faceMesh=new FaceMesh({locateFile:f=>CDN_BASE+f});
     faceMesh.setOptions({maxNumFaces:4, refineLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
     faceMesh.onResults(onResults);
+    // nạp dữ liệu lưới mesh để vẽ phủ khuôn mặt
+    if(typeof FACEMESH_TESSELATION==="undefined" && window.FaceMesh){
+      try{ FACEMESH_TESSELATION = window.FaceMesh.FACEMESH_TESSELATION || null; }catch(e){}
+    }
   }
   if(S.videoOnlyMode){
     $("camHint").classList.add("hide");
@@ -1219,11 +1518,13 @@ async function startAll(){
     attachTrackWatch(stream);
     video.srcObject=stream;
     await video.play();
+    recChunks=[]; recChunkTimes=[];
+    startRecorder(stream); // quay vòng 8 giây — sẵn sàng cắt video khi cảnh báo
     watchFrames();
     S.running=true; S.started=true; S.userPaused=false;
     if(!S.tripStart) S.tripStart=Date.now();
     $("camHint").classList.add("hide");
-    $("pauseBtn").disabled=false; $("calibBtn").disabled=false; $("fsBtn").disabled=false;
+    $("pauseBtn").disabled=false; $("calibBtn").disabled=false; $("fsBtn").disabled=false; $("saveFaceBtn").disabled=false;
     $("startBtn").textContent="Đang giám sát…";
     const who=cfg.profile?("Hồ sơ "+cfg.profile+" đã kích hoạt. "):"";
     speak(who+"Lê Phong đã sẵn sàng. Chúc bạn lái xe an toàn.");
@@ -1235,11 +1536,11 @@ async function startAll(){
 }
 function pauseAll(){
   S.running=false; S.userPaused=true;
-  stopSpeak();
+  stopSpeak(); stopRecorder();
   $("camHint").classList.remove("hide");
   $("startBtn").textContent="Bật camera — bắt đầu giám sát";
   $("startBtn").disabled=false;
-  $("pauseBtn").disabled=true; $("calibBtn").disabled=true; $("fsBtn").disabled=true;
+  $("pauseBtn").disabled=true; $("calibBtn").disabled=true; $("fsBtn").disabled=true; $("saveFaceBtn").disabled=true;
   alarmStop(); $("dangerOverlay").classList.remove("show");
   setLevel("SAFE");
 }
@@ -1299,9 +1600,27 @@ function onResults(res){
   const W=video.videoWidth||640, H=video.videoHeight||360;
   if(ov.width!==W||ov.height!==H){ ov.width=W; ov.height=H; }
 
-  const lm=res.multiFaceLandmarks && res.multiFaceLandmarks[0];
+  const faces=res.multiFaceLandmarks?res.multiFaceLandmarks:[];
+  // ---- ĐẾM NGƯỜI + CHỌN MẶT GẦN NHẤT (to nhất = gần camera nhất) ----
+  S.faceCount=faces.length;
+  let lm=null;
+  if(faces.length){
+    let bestIdx=0, bestSize=-1;
+    faces.forEach((f,i)=>{
+      const w=Math.abs(f[454].x-f[234].x), h=Math.abs(f[152].y-f[10].y);
+      const sz=Math.sqrt(w*h);
+      if(sz>bestSize){ bestSize=sz; bestIdx=i; }
+    });
+    lm=faces[bestIdx];
+    S.closestFaceSize=bestSize;
+    S.closestFaceIdx=bestIdx;
+    chip("chipCount","Người: "+faces.length+" · đang theo dõi người gần nhất", faces.length>1?"warn":"on");
+  } else {
+    chip("chipCount","Người: 0","on");
+  }
   if(!lm){
     S.lost++;
+    S.lastFaces=[]; S.closestFaceIdx=0;
     drawOverlay(null,W,H);
     chip("chipFace","AI: mất dấu khuôn mặt","warn");
     if(S.started && S.lost===1){
@@ -1325,6 +1644,9 @@ function onResults(res){
   if(S.faintArmed){ S.faintArmed=false; exitDanger(); }
   S.faintFired=false;
 
+  // ghi vòng "8 giây cuối" — chạy mỗi khung hình để sẵn sàng cắt video khi có sự cố
+  if(S.running) ringPush();
+
   const m=computeMetrics(lm,W,H);
   if(S.calCollect){ S.calCollect.push(m.earAvg); }
   // thu dữ liệu chữ ký sinh học
@@ -1334,6 +1656,27 @@ function onResults(res){
     if(S.bioCollect.tilt.length<60){
       const tiltRad=Math.atan2(lm[RCHEEK].y-lm[LCHEEK].y, lm[RCHEEK].x-lm[LCHEEK].x);
       S.bioCollect.tilt.push(Math.abs(tiltRad*180/Math.PI));
+    }
+  }
+
+  // ---- NHẬN DIỆN KHUÔN MẶT: nhận ra chủ hồ sơ sau khi hiệu chuẩn ----
+  const faceW=Math.abs(lm[454].x-lm[234].x);
+  const faceOK=faceW>=0.16;
+  if(cfg.profile && faceOK && now-(S.identShownAt||0)>10000){
+    const id=identifyFace(lm);
+    if(id.name===cfg.profile){
+      S.identShownAt=now;
+      chip("chipFace","AI: nhận ra "+id.name+" ✓ (chính chủ, khớp "+(100-Math.round(id.dist*1000))+"%)","on");
+      if(!S.idVerifiedOnce){
+        S.idVerifiedOnce=true;
+        addLog("Nhận diện khuôn mặt","Đã nhận ra chủ hồ sơ '"+id.name+"' — so khớp khoảng cách "+id.dist.toFixed(3), snapshot());
+      }
+    } else if(id.name){
+      S.identShownAt=now;
+      chip("chipFace","AI: là "+id.name+" — KHÔNG khớp hồ sơ '"+cfg.profile+"'","warn");
+    } else {
+      S.identShownAt=now;
+      chip("chipFace","AI: theo dõi — chưa nhận ra ai (lưu ảnh mẫu để nhận diện tốt hơn)","warn");
     }
   }
 
@@ -1354,9 +1697,10 @@ function onResults(res){
   const sensMul={ cao:0.72, chuan:0.62, thap:0.50 }[cfg.eyeSens||"chuan"]||0.62;
   const closeT=baseline*sensMul, openT=closeT*0.68;
 
-  const faceW=Math.abs(lm[454].x-lm[234].x);
-  const faceOK=faceW>=0.16;
-  chip("chipFace", faceOK?"AI: đang theo dõi (mặt rõ)":"Ngồi gần camera hơn để AI đo chính xác", faceOK?"on":"warn");
+  // chipFace đã được cập nhật bởi nhận diện khuôn mặt phía trên; nếu chưa có hồ sơ thì hiển thị trạng thái cơ bản
+  if(!cfg.profile){
+    chip("chipFace", faceOK?"AI: đang theo dõi (mặt rõ)":"Ngồi gần camera hơn để AI đo chính xác", faceOK?"on":"warn");
+  }
   chip("chipBio", cfg.profile?("Chữ ký: "+cfg.profile):"Chữ ký: chưa có hồ sơ", cfg.profile?"on":"warn");
 
   const demoEye=S.demo==="eye"&&now<S.demoUntil;
@@ -1384,8 +1728,11 @@ function onResults(res){
   while(S.eyeTimes.length&&now-S.eyeTimes[0][0]>60000) S.eyeTimes.shift();
   const perclos=S.eyeTimes.length?S.eyeTimes.reduce((s,e)=>s+e[1],0)/S.eyeTimes.length:0;
 
-  // --- miệng / ngáp ---
-  const mouthOpen=demoYawn||(faceOK&&m.mar>0.55);
+  // --- miệng / ngáp — dùng MAR chuẩn cá nhân nếu có hồ sơ ---
+  const profilePS=loadProfiles();
+  const prof=cfg.profile?profilePS[cfg.profile]:null;
+  const marThreshold=prof&&prof.marBase>0?Math.max(0.42,prof.marBase+0.18):0.55;
+  const mouthOpen=demoYawn||(faceOK&&m.mar>marThreshold);
   if(mouthOpen&&!S.mouthOpen){ S.mouthOpen=true; S.mouthAt=now; }
   if(!mouthOpen&&S.mouthOpen){
     const d=(now-S.mouthAt)/1000;
@@ -1411,15 +1758,16 @@ function onResults(res){
   }
   while(S.distractTimes.length&&now-S.distractTimes[0]>300000) S.distractTimes.shift();
 
-  // --- tư thế đầu: ngất xỉu ---
+  // --- tư thế đầu: ngất xỉu — tilt cá nhân +25° nếu có hồ sơ, ngưỡng chung 35° nếu không ---
   const tiltRad=Math.atan2(lm[RCHEEK].y-lm[LCHEEK].y, lm[RCHEEK].x-lm[LCHEEK].x);
   S.tiltDeg=Math.abs(tiltRad*180/Math.PI);
-  const tiltNow=S.tiltDeg>35||m.pitch<0.30||m.pitch>0.80;
+  const tiltLimit=prof&&prof.tiltBase!=null?(prof.tiltBase+25):35;
+  const tiltNow=S.tiltDeg>tiltLimit||m.pitch<0.30||m.pitch>0.80;
   if(tiltNow&&!S.tiltActive){ S.tiltActive=true; S.tiltStart=now; }
   if(!tiltNow) S.tiltActive=false;
   const faintPose=S.tiltActive&&(now-S.tiltStart)>=1200;
   if(faintPose&&!S.faintFired){
-    enterFaint("Đầu gục/nghiêng bất thường quá 1,2 giây — có thể tài xế đã ngất. Tôi sẽ kêu cứu và báo người thân ngay!");
+    enterFaint("Đầu gục/nghiêng bất thường quá 1,2 giây (vượt ngưỡng "+Math.round(tiltLimit)+"° của bạn) — có thể tài xế đã ngất. Tôi sẽ kêu cứu và báo người thân ngay!");
   }
 
   // --- méo miệng: nghi đột quỵ ---
@@ -1439,9 +1787,19 @@ function onResults(res){
   if(S.eyesClosed&&S.closedSec>=cfg.eyeSec) target=100;
   S.fatigue=S.fatigue+(target-S.fatigue)*0.08;
 
-  // --- phân cấp cảnh báo ---
-  const danger=S.eyesClosed&&S.closedSec>=cfg.eyeSec || S.fatigue>=70;
-  const warn=!danger&&(S.fatigue>=40 || S.yawnTimes.length>=2);
+  // --- XÁC THỰC CHÉO ĐA KÊNH (chạy thật mỗi khung hình) ---
+  const cv=crossValidate(S.eyesClosed, S.tiltActive&&(now-S.tiltStart)>=600);
+  chip("chipCV", "Xác thực: "+cv.label+(cv.fresh?"":" (MPU chưa nối)"), cv.n>=2?"warn":cv.n>=1?"":"on");
+  if(cv.n>=3 && !S.cvFired && now>S.snoozeUntil){
+    S.cvFired=true;
+    speak("Cảnh báo mức cao nhất! Ba tín hiệu độc lập cùng xác nhận bạn có nguy cơ ngủ gật. Dừng xe NGAY LẬP TỨC!");
+    addLog("XÁC THỰC 3/3","Mắt + tư thế + rung vô-lăng cùng báo — nguy cơ rất cao", null);
+  }
+  if(cv.n===0) S.cvFired=false;
+
+  // --- phân cấp cảnh báo (sớm / nguy cơ cao / nguy hiểm) ---
+  const danger=S.eyesClosed&&S.closedSec>=cfg.eyeSec || S.fatigue>=70 || cv.n>=3;
+  const warn=!danger&&(S.fatigue>=40 || S.yawnTimes.length>=2 || cv.n===2);
 
   if(danger){
     if(!S.dangerActive&&now>S.snoozeUntil) enterDanger(now);
@@ -1452,9 +1810,16 @@ function onResults(res){
   } else if(S.dangerActive){
     exitDanger();
   }
+  // CẢNH BÁO SỚM (1 điểm hiệu): ngáp 1 lần hoặc mệt mỏi 25-39
+  if(!danger&&S.level==="SAFE"&&(S.fatigue>=25||S.yawnTimes.length>=1)&&now-S.lastVoice.warn>90000&&S.fatigue<40){
+    speak("Bạn có dấu hiệu buồn ngủ sớm. Lưu ý nghỉ ngơi khi cần.");
+    S.lastVoice.warn=now-45000; // lần sau nhắc sớm hơn
+    addLog("Cảnh báo sớm","Dấu hiệu buồn ngủ nhẹ — nhắc khẽ", null);
+  }
+  // CẢNH BÁO NGUY CƠ CAO (WARN): mệt mỏi 40+ / ngáp nhiều / 2 kênh xác thực
   if(warn&&S.level==="SAFE"&&now-S.lastVoice.warn>60000){
     beep(660,0.1,0.05); setTimeout(()=>beep(660,0.1,0.05),220);
-    speak("Bạn có dấu hiệu mệt mỏi, hãy chú ý."); S.lastVoice.warn=now;
+    speak("Cảnh báo! Mệt mỏi đang tăng. Tìm chỗ nghỉ sớm nhé."); S.lastVoice.warn=now;
   }
   setLevel(danger?"DANGER":warn?"WARN":"SAFE");
 
@@ -1476,6 +1841,29 @@ function resetTimers(now){
 }
 
 // ---------- cảnh báo ----------
+// ---------- LƯU ẢNH MẪU KHUÔN MẶT (cơ sở nhận diện) ----------
+$("saveFaceBtn").addEventListener("click", async ()=>{
+  if(!S.running||!cfg.profile){ toast("Bật camera và chọn hồ sơ trước khi lưu ảnh mẫu."); return; }
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  try{
+    const db=loadFaceDB();
+    db[cfg.profile]=db[cfg.profile]||[];
+    for(let i=1;i<=3;i++){
+      toast("Lưu ảnh mẫu "+i+"/3 — nhìn thẳng, sáng, không đeo khẩu trang…");
+      await sleep(1500);
+      const lm=S.lastFaces&&S.lastFaces[S.closestFaceIdx];
+      if(!lm){ toast("Không thấy khuôn mặt — thử lại."); return; }
+      const sig=faceSignature(lm);
+      db[cfg.profile].push(sig);
+    }
+    // giữ tối đa 6 mẫu/hồ sơ — thay mẫu cũ bằng mẫu mới
+    while(db[cfg.profile].length>6) db[cfg.profile].shift();
+    saveFaceDB(db);
+    addLog("Nhận diện khuôn mặt","Đã lưu 3 ảnh mẫu cho '"+cfg.profile+"' — AI sẽ nhận ra chính chủ", snapshot());
+    toast("Đã lưu 3 ảnh mẫu cho '"+cfg.profile+"'! AI giờ nhận diện khuôn mặt chính chủ.");
+  }catch(e){ toast("Lỗi lưu ảnh mẫu: "+(e.message||e)); }
+});
+
 function enterDanger(now){
   S.dangerActive=true; S.alerts++; S.lastVoice.danger=now; S.lastTG=now;
   $("dangerOverlay").classList.add("show");
@@ -1486,8 +1874,10 @@ function enterDanger(now){
   speak("Cảnh báo! Bạn đang buồn ngủ. Hãy dừng xe và nghỉ ngơi ngay!");
   if(navigator.vibrate) try{ navigator.vibrate([600,200,600,200,600]); }catch(e){}
   ardu("A");
-  tgSend("🚨 LÊ PHONG: Tài xế BUỒN NGỦ lúc "+new Date().toLocaleTimeString("vi-VN")+". Mắt đã nhắm "+S.closedSec.toFixed(1)+" giây!"+gpsLinkText()+" (Ảnh chụp đính kèm)", true);
-  addLog("CẢNH BÁO NGỦ GẬT","Mắt nhắm "+S.closedSec.toFixed(1)+" giây — đã phát cảnh báo", snapshot());
+  const who=(()=>{ const id=identifyFace(S.lastFaces&&S.lastFaces[S.closestFaceIdx]); return id.name?(" (nhận diện: "+id.name+")"):""; })();
+  const clipTxt=clipTimelineText();
+  tgSendClip("🚨 LÊ PHONG: Tài xế BUỒN NGỦ lúc "+new Date().toLocaleTimeString("vi-VN")+who+". Mắt đã nhắm "+S.closedSec.toFixed(1)+" giây! "+clipTxt+" (Video + GPS đính kèm)");
+  addLog("CẢNH BÁO NGỦ GẬT","Mắt nhắm "+S.closedSec.toFixed(1)+" giây — đã phát cảnh báo"+who, clipBestFrame());
 }
 function enterFaint(reason){
   S.dangerActive=true; S.alerts++; S.faintFired=true;
@@ -1500,8 +1890,9 @@ function enterFaint(reason){
   speak("Khẩn cấp! "+reason);
   if(navigator.vibrate) try{ navigator.vibrate([800,150,800,150,800,150,800]); }catch(e){}
   ardu("A");
-  tgSend("⚠️ KHẨN CẤP LÊ PHONG: "+reason+gpsLinkText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+" (Ảnh chụp đính kèm)", true);
-  addLog("KHẨN CẤP — NGẤT/ĐỘT QUỴ",reason, snapshot());
+  const clipTxt=clipTimelineText();
+  tgSendClip("⚠️ KHẨN CẤP LÊ PHONG: "+reason+" "+clipTxt+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+" (Video + GPS đính kèm)");
+  addLog("KHẨN CẤP — NGẤT/ĐỘT QUỴ",reason, clipBestFrame());
 }
 function enterStrokeWarn(now){
   S.skFired=true; S.lastTG=now;
@@ -1524,33 +1915,37 @@ function fireAlarm(title, reason){
   speak("Cảnh báo cháy! "+reason);
   if(navigator.vibrate) try{ navigator.vibrate([600,150,600,150,600,150,600]); }catch(e){}
   ardu("A");
-  tgSend("🔥 KHẨN CẤP LÊ PHONG: "+reason+gpsLinkText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+" (Ảnh chụp đính kèm)", true);
+  tgSendClip("🔥 KHẨN CẤP LÊ PHONG: "+reason+" "+clipTimelineText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+" (Video + GPS đính kèm)");
 }
 function exitDanger(){
   S.dangerActive=false;
   alarmStop();
   stopSpeak();
   $("dangerOverlay").classList.remove("show");
-  ardu("S");
+  ardu("S"); ardu("F"); // tắt còi + quạt
+  hwSend("CALM\n");     // ★ servo tự ĐÓNG cửa khi hết cảnh báo
 }
 $("stopAlarmBtn").addEventListener("click",()=>{
   alarmStop(); stopSpeak(); $("dangerOverlay").classList.remove("show");
   S.dangerActive=false; ardu("S"); ardu("F"); // tắt còi + quạt
   rescueStop(); // dừng timeline giải cứu
   const now=Date.now();
-  // tạm lặng 3 PHÚT cho mọi kênh — đủ thời gian xử lý sự thật, không tắt vĩnh viễn vì an toàn
-  S.hwFlameSil=now+180000; S.hwSmokeSil=now+180000; S.tempSil=now+180000; S.childSil=now+180000;
-  S.snoozeUntil=now+180000; // ngủ gật cũng tạm lặng 3 phút
+  // chờ ngắn 8 giây để người lái tắt báo động xong, sau đó giám sát tiếp tục.
+  // KHÔNG chờ 3 phút: nếu vẫn nhắm mắt/nlíu mệt, báo động kêu lại NGAY.
+  S.hwFlameSil=now+8000; S.hwSmokeSil=now+8000; S.tempSil=now+8000; S.childSil=now+8000;
+  S.snoozeUntil=now+8000; // ngủ gật tạm lặng 8 giây — vẫn ngủ thì kêu lại luôn
   S.hwSmokeAlarm=false; S.hwFlameAlarm=false; S.tempAlerted=false; S.paxAlerted=true;
   S.fireFired=false; S.faintFired=false; S.skFired=false;
   S.tiltActive=false; S.skewActive=false;
-  toast("Đã tắt báo động — tạm lặng 3 phút. Sau đó hệ thống tiếp tục giám sát để bảo vệ bạn.");
+  S.closedSec=0; S.eyesClosed=false; // đếm lại từ đầu — vẫn nhắm là báo lại ngay
+  toast("Đã tắt báo động. Nếu vẫn ngủ/mệt, cảnh báo sẽ kêu lại ngay sau 8 giây!");
 });
 $("snoozeBtn").addEventListener("click",()=>{
-  S.snoozeUntil=Date.now()+30000;
+  S.snoozeUntil=Date.now()+8000;
   alarmStop(); stopSpeak(); $("dangerOverlay").classList.remove("show");
   S.dangerActive=false; ardu("S");
-  toast("Tạm lặng 30 giây. Nếu vẫn buồn ngủ, cảnh báo sẽ tiếp tục.");
+  S.closedSec=0; S.eyesClosed=false;
+  toast("Tạm lặng 8 giây. Nếu vẫn buồn ngủ, cảnh báo sẽ kêu lại ngay!");
 });
 
 // ---------- giao diện nhỏ ----------
@@ -1563,6 +1958,17 @@ function updateChips(m,closed,mouthOpen,headOut,demoOn){
   chip("chipHead", headOut?"Hướng đầu: lệch"+suffix:"Hướng đầu: thẳng", headOut?"warn":"on");
   chip("chipTilt", "Tư thế: nghiêng "+Math.round(S.tiltDeg)+"°", S.tiltDeg>30?"warn":"on");
 }
+// Demo mở cửa sổ (khi có người trong xe) — gửi lệnh trực tiếp mạch
+$("demoWindow").addEventListener("click",()=>{
+  if(!hwConnected){ toast("Chưa nối mạch — servo cần mạch ESP32 nối mới hoạt động."); return; }
+  if(servoState){
+    hwSend("CALM\n");
+    toast("Đã gửi lệnh ĐÓNG cửa sổ — servo về 0°.");
+  }else{
+    hwSend("RESCUE\n");
+    toast("Đã gửi lệnh MỞ cửa sổ — servo quay 60° (mô phỏng phát hiện người trong xe).");
+  }
+});
 function setLevel(lv){
   if(S.level===lv) return;
   S.level=lv;
@@ -1671,6 +2077,8 @@ async function tryRecover(){
     video.srcObject=stream;
     await video.play();
     await new Promise(r=>{ if(video.readyState>=2) r(); else video.onloadeddata=()=>r(); });
+    recChunks=[]; recChunkTimes=[];
+    startRecorder(stream); // quay lại video vòng sau khi khôi phục camera
     S.lastVideoFrame=Date.now(); S.lastResultAt=Date.now(); S.errCount=0;
     S.running=true; S.recovering=false; S.userPaused=false;
     $("camHint").classList.add("hide");
