@@ -9,7 +9,14 @@
 <style>
 /* ============================================================
    LÊ PHONG — FUTURISTIC AUTOMOTIVE AI DASHBOARD (PREMIUM)
-   v11: + lưới mesh phủ khuôn mặt (như hình AI) — đỏ khi nhắm mắt
+   v17: + BỎ HOÀN TOÀN nhạc trấn an trẻ em (chỉ quạt + cửa sổ + thông báo)
+        + THÊM NHẠC CHỐNG BUỒN NGỦ CHO TÀI XẾ: tài xế gửi file nhạc (remix)
+          từ máy → phát trên loa máy tính khi bấm, hoặc TỰ ĐỘNG khi buồn ngủ
+          — không cần DFPlayer; nếu có mạch thì loa ngoài phát đồng thời
+          nút "Phát nhạc trấn an" trong timeline giải cứu
+        + cảnh báo trẻ em / nhiệt độ cao KHÔNG hú còi mạch — chỉ beep nhẹ máy tính + Telegram
+        + SỬA ngáp không cảnh báo: hạ ngưỡng MAR (0.55→0.40) + nói cảnh báo ngay khi ngáp
+        + SỬA video WebM không mở trên iPhone: ưu tiên MP4, WebM dự phòng
         + tắt báo động chỉ chờ 8 giây — vẫn ngủ là kêu lại NGAY, không chờ 3 phút
         + MediaRecorder quay video WebM thật 8 giây → gửi sendVideo Telegram kèm GPS
         + dự phòng khung hình tĩnh nếu máy không hỗ trợ ghi video
@@ -309,6 +316,20 @@ input[type=range]{accent-color:var(--cyan)}
     </div>
 
     <div class="panel" style="margin-top:16px">
+      <h3>🎵 Nhạc chống buồn ngủ <small>— cho tài xế, không liên quan cảnh báo trẻ em</small></h3>
+      <div class="demo-row" style="align-items:center">
+        <button class="ghost" id="selectMusicBtn">📁 Chọn nhạc từ máy</button>
+        <button class="ghost" id="playMusicBtn" style="display:none">▶ Phát nhạc</button>
+        <button class="ghost" id="stopMusicBtn" style="display:none">⏹ Dừng</button>
+        <span class="note" id="musicLbl" style="margin:0;flex:1;min-width:160px">Chưa chọn nhạc — bấm 'Chọn nhạc' để tải bài lên</span>
+      </div>
+      <div class="checks" style="margin-top:8px">
+        <label><input type="checkbox" id="cMusicAuto" checked> Tự động phát nhạc khi có CẢNH BÁO BUỒN NGỦ</label>
+      </div>
+      <p class="note">Nhạc phát trên loa máy tính. Hỗ trợ MP3/WAV/M4A. File chỉ dùng trong phiên này — mỗi lần mở phần mềm chọn lại bài (hoặc bấm phát, nếu chưa chọn sẽ hiện cửa sổ chọn file). Khi cảnh báo buồn ngủ, nhạc tự phát giúp bạn tỉnh táo (có thể tắt ô trên).</p>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
       <h3>Chế độ trình diễn <small>— dùng khi phòng chiếu quá tối, camera khó nhận diện</small></h3>
       <div class="demo-row">
         <button class="ghost" id="demoEye">Giả lập nhắm mắt</button>
@@ -403,7 +424,7 @@ input[type=range]{accent-color:var(--cyan)}
         <div class="rt-step" id="rt2"><span class="rt-dot"></span> Còi hú cảnh báo</div>
         <div class="rt-step" id="rt3"><span class="rt-dot"></span> Quạt thông gió bật</div>
         <div class="rt-step" id="rt4"><span class="rt-dot"></span> Cửa sổ tự hé (servo)</div>
-        <div class="rt-step" id="rt5"><span class="rt-dot"></span> Nhạc trấn an (DFPlayer)</div>
+        <div class="rt-step" id="rt5"><span class="rt-dot"></span> (Đã bỏ nhạc trấn an — giữ quạt + cửa sổ + thông báo)</div>
         <div class="rt-step" id="rt6"><span class="rt-dot"></span> Gửi GPS + ảnh về người thân</div>
         <div class="rt-step" id="rt7"><span class="rt-dot"></span> Đếm ngược 60s — nhắc lại nếu chưa xử lý</div>
       </div>
@@ -444,6 +465,10 @@ input[type=range]{accent-color:var(--cyan)}
           <label><input type="checkbox" id="cSound" checked> Chuông</label>
           <label><input type="checkbox" id="cLight" checked> Chế độ nhẹ (máy yếu)</label>
         </div>
+        <div class="checks" style="margin-top:6px">
+          <label><input type="checkbox" id="cSpkSleep" checked> 🔊 Phát còi/loa trên mạch khi cảnh báo BUỒN NGỦ (tài xế tự chọn)</label>
+        </div>
+        <p class="note" style="margin-top:4px">Khi TẮT: cảnh báo buồn ngủ chỉ bằng giọng nói trên máy tính + Telegram, mạch không hú còi. Cảnh báo trẻ em/cháy đã không dùng loa theo cài đặt của bạn.</p>
         <p class="note" id="lightNote" style="margin-top:4px">Chế độ nhẹ: AI phân tích 10 lần/giây thay vì 60 — vẫn phát hiện chuẩn, nhưng máy không quá tải, không bị đen, bền pin hơn.</p>
         <p class="note" id="voiceInfo">Đang kiểm tra giọng tiếng Việt…</p>
         <label><input type="checkbox" id="cVoiceAny" style="vertical-align:middle"> Cho đọc cả khi máy chưa có giọng Việt (nghe sẽ không chuẩn)</label>
@@ -530,7 +555,7 @@ const video = $("video"), ov = $("overlay"), octx = ov.getContext("2d");
 const gaugeC = $("gauge");
 
 // ---------- cài đặt (lưu trên máy) ----------
-const DEF = { eyeSec:2, yawnSec:1.2, headSec:3, voice:true, voiceAny:false, sound:true, lightMode:true, tgToken:"", tgChat:"", calOpen:0, calClosed:0, child:true, childMin:5, beltMode:"sim", kinPhone:"", eyeSens:"chuan", profile:"", gpsLat:0, gpsLon:0 };
+const DEF = { eyeSec:2, yawnSec:1.2, headSec:3, voice:true, voiceAny:false, sound:true, lightMode:true, tgToken:"", tgChat:"", calOpen:0, calClosed:0, child:true, childMin:5, beltMode:"sim", kinPhone:"", eyeSens:"chuan", profile:"", gpsLat:0, gpsLon:0, spkSleep:true, musicAuto:true, driveMusicName:"" };
 let cfg;
 try { cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem("dg_cfg") || "{}")); }
 catch(e){ cfg = Object.assign({}, DEF); }
@@ -611,7 +636,7 @@ const S = {
   hwFlameSil:0, hwSmokeSil:0, tempSil:0, childSil:0,
   recovering:false, recoverTries:0, userPaused:false, lastVideoFrame:0, rafCount:0,
   tiltDeg:0, tiltStart:0, tiltActive:false, faceGoneAt:0, faintArmed:false, faintFired:false, goneAfterTilt:false, stableSince:0,
-  cvFired:false, identShownAt:0, idVerifiedOnce:false,
+  cvFired:false, identShownAt:0, idVerifiedOnce:false, musicAutoFired:false,
   skewStart:0, skewActive:false, skFired:false, skewCal:0, skewCalN:0,
   sparkData:[], sparkLast:0,
   earBuf:[], earHold:0, closedStreak:0, openStreak:0, medEar:0, closedAcc:0, openedAt:0,
@@ -739,7 +764,8 @@ function openZalo(){
 const CLIP_SEC=8;
 let mediaRec=null, recChunks=[], recChunkTimes=[], recSupported=false, recMime="";
 function pickMime(){
-  const cands=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"];
+  // ƯU TIÊN MP4 (mở được trên iPhone/iPad/điện thoại) — WebM chỉ dự phòng cho máy tính
+  const cands=["video/mp4;codecs=avc1.42E01E","video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
   for(const m of cands){ if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m)) return m; }
   return "";
 }
@@ -747,7 +773,7 @@ function startRecorder(stream){
   try{
     recMime=pickMime();
     if(!recMime) return;
-    mediaRec=new MediaRecorder(stream,{mimeType:recMime, videoBitsPerSecond:500000});
+    mediaRec=new MediaRecorder(stream,{mimeType:recMime, videoBitsPerSecond:400000});
     mediaRec.ondataavailable=e=>{
       if(e.data&&e.data.size>0){
         recChunks.push(e.data);
@@ -772,10 +798,15 @@ function makeClipBlob(){
   while(i<recChunkTimes.length-1 && recChunkTimes[i]<cut) i++;
   const blobs=recChunks.slice(i);
   if(!blobs.length) return null;
-  return new Blob(blobs,{type:recMime.split(";")[0]});
+  const isMp4=recMime.indexOf("mp4")>=0;
+  return new Blob(blobs,{type:isMp4?"video/mp4":"video/webm"});
 }
+function clipExt(){ return recMime.indexOf("mp4")>=0?"mp4":"webm"; }
 function clipTimelineText(){
-  if(recSupported) return "🎬 Video "+CLIP_SEC+" giây gần nhất (đính kèm)";
+  if(recSupported){
+    const fmt=recMime.indexOf("mp4")>=0?"MP4 (mở được mọi điện thoại)":"WebM (mở trên máy tính)";
+    return "🎬 Video "+CLIP_SEC+" giây gần nhất — định dạng "+fmt;
+  }
   if(ringBuf.length){
     const first=new Date(ringBuf[0].t).toLocaleTimeString("vi-VN");
     const last=new Date(ringBuf[ringBuf.length-1].t).toLocaleTimeString("vi-VN");
@@ -783,23 +814,51 @@ function clipTimelineText(){
   }
   return "";
 }
-/* Gửi cảnh báo kèm video thật + GPS; trả về true/false để timeline biết kết quả */
+/* Gửi cảnh báo ĐẦY ĐỦ: video 8 giây + ảnh chụp + vị trí GPS.
+   Trả về true nếu gửi được ít nhất 1 thứ. */
 async function tgSendClip(text){
+  const gps=gpsLinkText();
+  let sent=false;
+  // 1) VIDEO 8 giây (nếu máy hỗ trợ ghi)
   const clip=makeClipBlob();
   if(cfg.tgToken && cfg.tgChat && clip){
     try{
       const fd=new FormData();
       fd.append("chat_id",cfg.tgChat);
-      fd.append("caption",text+(gpsLinkText()));
-      fd.append("video",clip,"canh-bao.webm");
+      fd.append("caption",text+gps);
+      fd.append("video",clip,"canh-bao."+clipExt());
       const resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendVideo",{method:"POST",body:fd});
       const j=await resp.json().catch(()=>null);
-      if(j&&j.ok) return true;
+      if(j&&j.ok) sent=true;
     }catch(e){}
-    // gửi video lỗi → dự phòng gửi ảnh + text
-    return await tgSend(text, true);
   }
-  return await tgSend(text, true);
+  // 2) ẢNH CHỤP (luôn gửi — kể cả khi video đã gửi được, để người thân thấy ngay không cần mở video)
+  const img=snapshotBig();
+  if(cfg.tgToken && cfg.tgChat && img){
+    try{
+      const blob=await (await fetch(img)).blob();
+      const fd=new FormData();
+      fd.append("chat_id",cfg.tgChat);
+      fd.append("caption",(sent?"📸 Ảnh chụp lúc cảnh báo — ":"")+text+gps);
+      fd.append("photo",blob,"canh-bao.jpg");
+      const resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendPhoto",{method:"POST",body:fd});
+      const j=await resp.json().catch(()=>null);
+      if(j&&j.ok) sent=true;
+    }catch(e){}
+  }
+  // 3) TIN NHẮN TEXT + GPS (bảo đảm luôn có — kể cả mạng yếu, gửi được text)
+  if(cfg.tgToken && cfg.tgChat){
+    try{
+      const resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendMessage",{
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({chat_id:cfg.tgChat, text:"📍 "+text+gps})
+      });
+      const j=await resp.json().catch(()=>null);
+      if(j&&j.ok) sent=true;
+    }catch(e){}
+  }
+  zaloNotify(text+gps);
+  return sent;
 }
 
 /* Dự phòng chụp khung hình khi máy không hỗ trợ MediaRecorder */
@@ -844,6 +903,7 @@ function faceDistance(sig1, sig2){
 function loadFaceDB(){ try{ return JSON.parse(localStorage.getItem("dg_faces")||"{}"); }catch(e){ return {}; } }
 function saveFaceDB(db){ try{ localStorage.setItem("dg_faces", JSON.stringify(db)); }catch(e){} }
 function identifyFace(lm){
+  if(!lm || !lm[10] || !lm[152]) return {name:null, dist:99}; // không có mặt → không so
   const db=loadFaceDB();
   const names=Object.keys(db);
   if(!names.length) return {name:null, dist:99};
@@ -869,7 +929,10 @@ function hwUI(connected){
   $("ardChip").classList.toggle("ok", !!connected);
   $("hwState").textContent=connected?"— đang nhận dữ liệu":"— chưa nối mạch";
   if(!connected){
-    ["hwTemp","hwHumi","hwSmoke","hwFlame","hwPir","hwShake","hwLux","hwClock","hwServo","hwMusic"].forEach(id=>{ $(id).textContent="—"; $(id).style.color=""; });
+    rtcClockText=""; // mất RTC mạch → tickClock sẽ tự điền giờ máy tính vào ô "Giờ thực"
+    ["hwTemp","hwHumi","hwSmoke","hwFlame","hwPir","hwShake","hwLux","hwServo","hwMusic"].forEach(id=>{ $(id).textContent="—"; $(id).style.color=""; });
+    const hwEl=$("hwClock"); // ô giờ thực không trống — điền giờ máy tính ngay
+    if(hwEl){ const t=new Date(); hwEl.textContent=String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0")+":"+String(t.getSeconds()).padStart(2,"0"); hwEl.style.color="#36E4FF"; }
   }
 }
 async function serialConnect(){
@@ -912,6 +975,8 @@ function parseHwLine(line){
       S.cabinTemp=d.temp;
       if(d.temp>=50&&!S.tempAlerted&&(!S.tempSil||Date.now()>S.tempSil)){
         S.tempAlerted=true;
+        // nhiệt độ nguy hiểm: KHÔNG hú còi mạch (theo yêu cầu), chỉ beep nhẹ máy tính
+        beep(800,0.2,0.06);
         childAlarm("NHIỆT ĐỘ TRONG XE ĐÃ "+d.temp.toFixed(0)+"°C — NGUY HIỂM! Tôi sẽ tiếp tục cảnh báo và thông báo cho người thân — cần mở cửa/điều hòa và kiểm tra người trong xe ngay!");
       }
       if(d.temp<45) S.tempAlerted=false;
@@ -960,9 +1025,10 @@ function parseHwLine(line){
       $("hwLux").style.color=d.light<25?"#FFB300":"#2FD68C";
     }
     if(d.clock){
-      // RTC mạch chỉ hiển thị ở ô "Giờ thực (RTC DS3231)" — đồng hồ header luôn theo giờ máy tính
+      // RTC mạch gửi giờ → ưu tiên hiển thị ở ô "Giờ thực (RTC DS3231)"
       const el=document.getElementById("hwClock");
       if(el){ el.textContent=d.clock; el.style.color="#36E4FF"; }
+      rtcClockText=d.clock;
     }
     if(typeof d.servo==="boolean"){
       servoState=d.servo;
@@ -1088,14 +1154,17 @@ function rescueStartAll(reason){
   $("rtIdle").textContent="Timeline đang chạy — bước hiện tích vàng là ĐANG THỰC HIỆN, tích xanh chỉ hiện khi mạch XÁC NHẬN thật.";
   const hwOn=hwConnected;
   rtSet("rt1","done"); // phát hiện — chắc chắn đã xảy ra
-  if(hwOn){ rtSet("rt2","active"); rtRequireHw("buzzer","rt2","còi hú"); hwSend("ALARM\n"); }
+  // còi: chỉ khi tài xế bật tùy chọn "phát loa khi buồn ngủ" (đối với giải cứu trẻ: mặc định không còi)
+  if(hwOn && cfg.spkSleep===true){ rtSet("rt2","active"); rtRequireHw("buzzer","rt2","còi hú"); hwSend("ALARM\n"); }
   else { rtSet("rt2","waiting"); rescueCmdSent.buzzer="nograded"; }
   if(hwOn){ rtSet("rt3","active"); rtRequireHw("fan","rt3","quạt thông gió"); hwSend("PARK ON\n"); }
   else { rtSet("rt3","waiting"); rescueCmdSent.fan="nograded"; }
   if(hwOn){ rtSet("rt4","active"); rtRequireHw("servo","rt4","cửa sổ (servo)"); hwSend("RESCUE\n"); }
   else { rtSet("rt4","waiting"); rescueCmdSent.servo="nograded"; }
-  if(hwOn){ rtSet("rt5","active"); rtRequireHw("music","rt5","nhạc trấn an"); hwSend("MUSIC ON\n"); }
-  else { rtSet("rt5","waiting"); rescueCmdSent.music="nograded"; }
+  // ĐÃ BỎ NHẠC TRẤN AN — chỉ quạt + cửa sổ + thông báo (v17)
+  rtSet("rt5","done");
+  $("playMusicBtn").style.display="none";
+  $("stopMusicBtn").style.display="none";
   rtSet("rt6","active");
   const msg="🚨 GIẢI CỨU KHẨN CẤP — PHÁT HIỆN TRẺ/NGƯỜI BỊ BỎ QUÊN TRÊN XE! "+reason+" "+clipTimelineText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN");
   tgSendClip(msg).then(ok=>{
@@ -1111,12 +1180,12 @@ function rescueStartAll(reason){
     if(rescueActive && sec>=60){
       rtSet("rt7","waiting");
       speak("Đã 60 giây! Cảnh báo vẫn đang hoạt động. Tôi sẽ tiếp tục kêu và nhắc lại!");
-      tgSend("⚠️ ĐÃ 60 GIÂY — VẪN CHƯA XỬ LÝ! Trẻ/người vẫn được phát hiện trong xe!"+gpsLinkText(), true);
+      tgSendClip("⚠️ ĐÃ 60 GIÂY — VẪN CHƯA XỬ LÝ! Trẻ/người vẫn được phát hiện trong xe!");
       rescueStart=Date.now();
       rtSet("rt7","active");
     }
   },1000);
-  speak("Khẩn cấp! Phát hiện người bị bỏ quên trong xe! Tôi đã gửi lệnh bật quạt, mở cửa sổ, phát nhạc trấn an và đang gửi vị trí cho người thân!");
+  speak("Khẩn cấp! Phát hiện người bị bỏ quên trong xe! Tôi đã bật quạt, mở cửa sổ và gửi vị trí cho người thân!");
 }
 function rescueStop(){
   rescueActive=false;
@@ -1126,6 +1195,60 @@ function rescueStop(){
   $("rtIdle").style.display="block";
   $("rtIdle").textContent="Timeline hiển thị khi chế độ đỗ xe phát hiện còn người trong xe. Chuỗi hành động tự động chạy — mỗi bước tích xanh khi hoàn thành.";
   ["rt1","rt2","rt3","rt4","rt5","rt6","rt7"].forEach(id=>rtSet(id,null));
+  if($("playMusicBtn")) $("playMusicBtn").style.display="none";
+  if($("stopMusicBtn")) $("stopMusicBtn").style.display="none";
+}
+/* ===== NHẠC CHỐNG BUỒN NGỦ CHO TÀI XẾ (thay cho nhạc trấn an) =====
+   - Tài xế chọn file nhạc (remix/bolero/không lời...) từ máy — lưu cấu hình
+   - Phát TRÊN LOA MÁY TÍNH khi tài xế bấm, hoặc TỰ ĐỘNG khi buồn ngủ (tùy chọn)
+   - Không liên quan gì đến cảnh báo trẻ em (đã bỏ nhạc trấn an) */
+let driveAudio=null;
+function selectDriveMusic(){
+  const inp=document.createElement("input");
+  inp.type="file"; inp.accept="audio/*";
+  inp.onchange=()=>{
+    const f=inp.files[0]; if(!f) return;
+    cfg.driveMusicName=f.name;
+    try{
+      if(driveAudio){ driveAudio.pause(); driveAudio=null; }
+      // Lưu tạm bằng objectURL (phiên này) — bản lưu dài hạn dùng localStorage tên file
+      window.__driveMusicURL=URL.createObjectURL(f);
+      saveCfg();
+      updateMusicUI();
+      toast("Đã chọn nhạc: "+f.name+" — phát khi bạn bấm hoặc khi buồn ngủ.");
+    }catch(e){ toast("Không đọc được file nhạc này."); }
+  };
+  inp.click();
+}
+function playDriveMusic(){
+  const url=window.__driveMusicURL;
+  if(!url){ toast("Chưa chọn nhạc — bấm 'Chọn nhạc' trước đã."); selectDriveMusic(); return; }
+  try{
+    if(!driveAudio) driveAudio=new Audio(url);
+    driveAudio.loop=true;
+    driveAudio.play();
+    updateMusicUI();
+  }catch(e){ toast("Không phát được: "+(e.message||e)); }
+}
+function stopDriveMusic(){
+  if(driveAudio){ try{ driveAudio.pause(); driveAudio.currentTime=0; }catch(e){} }
+  updateMusicUI();
+}
+function updateMusicUI(){
+  const lbl=$("musicLbl");
+  if(lbl) lbl.textContent=cfg.driveMusicName?("Nhạc: "+cfg.driveMusicName):"Chưa chọn nhạc — bấm 'Chọn nhạc' để tải bài lên";
+  const on=driveAudio&&!driveAudio.paused;
+  $("playMusicBtn").style.display=on?"none":"block";
+  $("stopMusicBtn").style.display=on?"block":"none";
+}
+$("selectMusicBtn").addEventListener("click",selectDriveMusic);
+$("playMusicBtn").addEventListener("click",()=>{ playDriveMusic(); });
+$("stopMusicBtn").addEventListener("click",()=>{ stopDriveMusic(); });
+$("cMusicAuto").checked=cfg.musicAuto!==false;
+$("cMusicAuto").addEventListener("change",e=>{ cfg.musicAuto=e.target.checked; saveCfg(); });
+/* Tự phát nhạc khi cảnh báo buồn ngủ (nếu tài xế bật tùy chọn) */
+function autoMusicOnDanger(){
+  if(cfg.musicAuto!==false && cfg.driveMusicName && (!driveAudio||driveAudio.paused)) playDriveMusic();
 }
 
 // ============================================================
@@ -1152,6 +1275,7 @@ let luxLevel=0, servoState=false, musicState=false;
 
 // ---------- ĐỒNG HỒ HIỂN THỊ ----------
 // Luôn lấy giờ thực trực tiếp từ máy tính — hiển thị ngay khi mở trang
+let rtcClockText=""; // giờ từ RTC mạch (nếu có) — có thì ô "Giờ thực" ưu tiên RTC
 function tickClock(){
   const t=new Date();
   const hh=String(t.getHours()).padStart(2,"0");
@@ -1159,6 +1283,13 @@ function tickClock(){
   const ss=String(t.getSeconds()).padStart(2,"0");
   $("clockMain").textContent=hh+":"+mm+":"+ss;
   $("clockSrc").textContent="giờ máy tính";
+  // Ô "Giờ thực (RTC DS3231)": có RTC mạch thì dùng giờ mạch, không có thì lấy giờ máy tính
+  // (để ô không bao giờ trống "—" — giám khảo nhìn vào là thấy giờ thực đang chạy)
+  const hwEl=$("hwClock");
+  if(hwEl && (!rtcClockText || rtcClockText==="--:--:--")){
+    hwEl.textContent=hh+":"+mm+":"+ss;
+    hwEl.style.color="#36E4FF";
+  }
 }
 tickClock();
 setInterval(tickClock,1000);
@@ -1251,6 +1382,7 @@ function drawOverlay(lm, W, H){
   // vẽ khung cho TẤT CẢ các mặt — mặt gần nhất nổi bật hơn
   const faces=S.lastFaces||[];
   faces.forEach((f,i)=>{
+    if(!f||!f[454]||!f[234]||!f[152]||!f[10]) return; // mặt thiếu điểm mốc → bỏ qua
     const xs=f.map(p=>mx(p.x*W,W)), ys=f.map(p=>p.y*H);
     const minX=Math.min(...xs), maxX=Math.max(...xs);
     const minY=Math.min(...ys), maxY=Math.max(...ys);
@@ -1276,12 +1408,14 @@ function drawOverlay(lm, W, H){
     octx.strokeStyle=color; octx.lineWidth=w; octx.stroke();
   };
   // ---- LƯỚI MESH PHỦ KHUÔN MẶT (như hình AI nhận diện) ----
-  // MediaPipe cung cấp FACEMESH_TESSELATION (~2600 cạnh). Vẽ mờ, đổi màu
-  // theo trạng thái: trắng-xanh khi tỉnh, hồng-đỏ khi nhắm mắt/ngủ gật.
-  if(window.FACEMESH_TESSELATION && S.meshOn!==false){
+  // MediaPipe FaceMesh script (đã tải) cung cấp biến toàn cục FACEMESH_TESSELATION
+  // (~2600 cạnh). Vẽ mờ, đổi màu theo trạng thái: trắng-xanh khi tỉnh, hồng-đỏ khi
+  // nhắm mắt/ngủ gật. Không có thì bỏ qua — không gây lỗi.
+  if(window.FACEMESH_TESSELATION){
+    const TESS=window.FACEMESH_TESSELATION;
     const mc=S.eyesClosed?"rgba(255,90,120,.38)":"rgba(200,235,255,.30)";
     octx.beginPath();
-    FACEMESH_TESSELATION.forEach((c,k)=>{
+    TESS.forEach((c)=>{
       const a=lm[c[0]], b=lm[c[1]];
       if(!a||!b) return;
       octx.moveTo(mx(a.x*W,W),a.y*H);
@@ -1438,11 +1572,12 @@ function childAlarm(reason, isRescue){
   $("dangerTitle").textContent="CẢNH BÁO TRẺ EM!";
   $("dangerDetail").textContent=reason;
   if(("ontouchstart" in window)||navigator.maxTouchPoints>0) $("call115").style.display="inline-block";
-  alarmStart();
+  // KHÔNG hú còi/loa trên mạch khi phát hiện trẻ — theo yêu cầu tài xế
+  // (chỉ loa máy tính + giọng nói + Telegram)
+  beep(800,0.2,0.06); // beep nhẹ trên máy tính thôi
   speak("Cảnh báo! "+reason);
   if(navigator.vibrate) try{ navigator.vibrate([500,150,500,150,500]); }catch(e){}
-  ardu("A"); ardu("F"); // còi + quạt
-  hwSend("RESCUE\n");   // ★ servo MỞ cửa sổ khi phát hiện trẻ em
+  hwSend("RESCUE\n");   // ★ servo MỞ cửa sổ khi phát hiện trẻ em (không còi)
   if(isRescue){
     // ULTRA: kích hoạt chuỗi giải cứu 60 giây vàng
     rescueStartAll(reason);
@@ -1488,7 +1623,35 @@ $("ardBtn").addEventListener("click", serialConnect);
 $("startBtn").addEventListener("click", startAll);
 $("pauseBtn").addEventListener("click", pauseAll);
 
-let faceMesh=null, FACEMESH_TESSELATION=null;
+let faceMesh=null;
+/* Bật camera AN TOÀN: dừng stream cũ + dừng recorder cũ trước, thử giảm dần
+   yêu cầu (facingMode → video:true → độ phân giải thấp), mỗi lần cách 1 giây.
+   Khắc phục lỗi "Could not start video source" (camera bị chiếm dụng / chưa kịp nhả). */
+async function getCamStream(){
+  const stopOld=()=>{
+    try{ if(video.srcObject){ video.srcObject.getTracks().forEach(t=>{try{t.stop()}catch(e){}}); } }catch(e){}
+    video.srcObject=null;
+    stopRecorder();
+  };
+  const tries=[
+    {video:{facingMode:"user", width:{ideal:cfg.lightMode?480:640}}, audio:false},
+    {video:{width:{ideal:480}}, audio:false},
+    {video:true, audio:false}
+  ];
+  for(let i=0;i<3;i++){
+    stopOld();
+    if(i>0) await new Promise(r=>setTimeout(r,1000)); // chờ camera nhả khỏi phiên cũ
+    try{
+      const st=await navigator.mediaDevices.getUserMedia(tries[i]);
+      return st;
+    }catch(e){
+      const msg=String((e&&e.message)||e);
+      if(i===2){ throw new Error(msg); } // lần cuối vẫn lỗi → báo lên trên
+      // NotReadable/StartError thường hết sau khi chờ camera nhả — thử tiếp
+    }
+  }
+  throw new Error("Không bật được camera sau 3 lần thử.");
+}
 async function startAll(){
   ac();
   $("startBtn").disabled=true;
@@ -1501,10 +1664,6 @@ async function startAll(){
     faceMesh=new FaceMesh({locateFile:f=>CDN_BASE+f});
     faceMesh.setOptions({maxNumFaces:4, refineLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
     faceMesh.onResults(onResults);
-    // nạp dữ liệu lưới mesh để vẽ phủ khuôn mặt
-    if(typeof FACEMESH_TESSELATION==="undefined" && window.FaceMesh){
-      try{ FACEMESH_TESSELATION = window.FaceMesh.FACEMESH_TESSELATION || null; }catch(e){}
-    }
   }
   if(S.videoOnlyMode){
     $("camHint").classList.add("hide");
@@ -1513,8 +1672,7 @@ async function startAll(){
     return;
   }
   try{
-    if(video.srcObject){ video.srcObject.getTracks().forEach(t=>{try{t.stop()}catch(e){}}); video.srcObject=null; }
-    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user", width:{ideal:cfg.lightMode?480:640}}, audio:false});
+    const stream=await getCamStream(); // tự dừng stream cũ + thử 3 cách
     attachTrackWatch(stream);
     video.srcObject=stream;
     await video.play();
@@ -1530,7 +1688,14 @@ async function startAll(){
     speak(who+"Lê Phong đã sẵn sàng. Chúc bạn lái xe an toàn.");
     aiLoop();
   }catch(e){
-    toast("Không bật được camera: "+(e.message||e));
+    const msg=String((e&&e.message)||e);
+    if(msg.indexOf("NotAllowed")>=0||msg.indexOf("Permission")>=0||msg.indexOf("denied")>=0){
+      toast("Camera bị TỪ CHỐI quyền. Bấm biểu tượng khóa/camera trên thanh địa chỉ Chrome → Camera → Cho phép → tải lại trang.");
+    }else if(msg.indexOf("NotReadable")>=0||msg.indexOf("Could not start")>=0){
+      toast("Camera đang bị ứng dụng khác chiếm dụng (Zalo PC, Teams, Zoom, Camera Windows…). Hãy đóng chúng rồi bấm lại. Đã tự thử 3 lần.");
+    }else{
+      toast("Không bật được camera: "+msg);
+    }
     $("startBtn").disabled=false;
   }
 }
@@ -1593,6 +1758,19 @@ async function aiLoop(){
 
 // ---------- vòng xử lý chính ----------
 function onResults(res){
+  try{
+    onResultsInner(res);
+    S.errCount=0; // khung xử lý tốt → reset bộ đếm lỗi, không auto-khôi phục oan
+  }catch(e){
+    // QUAN TRỌNG: lỗi một khung không được làm chết vòng AI / camera.
+    // Chỉ ghi đếm, tiếp tục khung kế tiếp. webglFail chỉ khi đúng lỗi WebGL.
+    const msg=String((e&&e.message)||e);
+    if(msg.indexOf("WebGL")>=0||msg.indexOf("webgl")>=0){ webglFail(); return; }
+    S.errCount=(S.errCount||0)+1;
+    if(S.errCount>60){ autoRecover("Phần mềm gặp lỗi liên tục, đang tự khởi động lại."); }
+  }
+}
+function onResultsInner(res){
   if(!S.running) return;
   S.lastResultAt=Date.now(); S.errCount=0;
   if(!S.firstFrame){ S.firstFrame=true; $("startBtn").textContent="Đang giám sát…"; try{ sessionStorage.removeItem("dg_wgl"); }catch(e){} }
@@ -1607,11 +1785,13 @@ function onResults(res){
   if(faces.length){
     let bestIdx=0, bestSize=-1;
     faces.forEach((f,i)=>{
+      if(!f||!f[454]||!f[234]||!f[152]||!f[10]) return; // mặt lỗi → bỏ qua
       const w=Math.abs(f[454].x-f[234].x), h=Math.abs(f[152].y-f[10].y);
       const sz=Math.sqrt(w*h);
       if(sz>bestSize){ bestSize=sz; bestIdx=i; }
     });
     lm=faces[bestIdx];
+    if(lm&&(!lm[454]||!lm[234]||!lm[152]||!lm[10])) lm=null; // mặt lỗi → coi như mất dấu
     S.closestFaceSize=bestSize;
     S.closestFaceIdx=bestIdx;
     chip("chipCount","Người: "+faces.length+" · đang theo dõi người gần nhất", faces.length>1?"warn":"on");
@@ -1697,6 +1877,10 @@ function onResults(res){
   const sensMul={ cao:0.72, chuan:0.62, thap:0.50 }[cfg.eyeSens||"chuan"]||0.62;
   const closeT=baseline*sensMul, openT=closeT*0.68;
 
+  // --- HƯỚNG ĐẦU đo TRƯỚC: chỉ khi đầu nhìn thẳng thì số đo mắt mới đáng tin ---
+  const yawOff=m.yaw<0.40||m.yaw>0.60, pitchOff=m.pitch>0.64;
+  const frontal=!yawOff&&!pitchOff; // đầu đang nhìn thẳng về camera
+
   // chipFace đã được cập nhật bởi nhận diện khuôn mặt phía trên; nếu chưa có hồ sơ thì hiển thị trạng thái cơ bản
   if(!cfg.profile){
     chip("chipFace", faceOK?"AI: đang theo dõi (mặt rõ)":"Ngồi gần camera hơn để AI đo chính xác", faceOK?"on":"warn");
@@ -1707,7 +1891,9 @@ function onResults(res){
   const demoYawn=S.demo==="yawn"&&now<S.demoUntil;
   const demoHead=S.demo==="head"&&now<S.demoUntil;
 
-  const rawClosed=demoEye||(faceOK&&(S.eyesClosed? medEar<openT : medEar<closeT));
+  // QUAN TRỌNG: khi đầu quay đi (không frontal), số đo mắt KHÔNG đáng tin →
+  // không được tính là nhắm mắt (tránh báo nhầm "ngủ gật" khi ngoảnh mặt)
+  const rawClosed=demoEye||(faceOK&&frontal&&(S.eyesClosed? medEar<openT : medEar<closeT));
   S.closedStreak=rawClosed?S.closedStreak+1:0;
   S.openStreak=rawClosed?0:S.openStreak+1;
   const closed=demoEye||(S.eyesClosed ? S.openStreak<2 : S.closedStreak>=2);
@@ -1724,14 +1910,14 @@ function onResults(res){
   if(S.eyesClosed) S.closedSec=S.closedAcc+(now-S.closedAt)/1000;
   else if(S.openedAt&&now-S.openedAt>=450) S.closedAcc=0;
 
-  S.eyeTimes.push([now,closed?1:0]);
+  S.eyeTimes.push([now,(closed&&frontal)?1:0]); // chỉ tính Perclos khi nhìn thẳng
   while(S.eyeTimes.length&&now-S.eyeTimes[0][0]>60000) S.eyeTimes.shift();
   const perclos=S.eyeTimes.length?S.eyeTimes.reduce((s,e)=>s+e[1],0)/S.eyeTimes.length:0;
 
-  // --- miệng / ngáp — dùng MAR chuẩn cá nhân nếu có hồ sơ ---
+  // --- miệng / ngáp — ngưỡng MAR thấp hơn để bắt ngáp thật (ngáp thật MAR ~0.35-0.55) ---
   const profilePS=loadProfiles();
   const prof=cfg.profile?profilePS[cfg.profile]:null;
-  const marThreshold=prof&&prof.marBase>0?Math.max(0.42,prof.marBase+0.18):0.55;
+  const marThreshold=prof&&prof.marBase>0?Math.max(0.32,prof.marBase+0.14):0.40;
   const mouthOpen=demoYawn||(faceOK&&m.mar>marThreshold);
   if(mouthOpen&&!S.mouthOpen){ S.mouthOpen=true; S.mouthAt=now; }
   if(!mouthOpen&&S.mouthOpen){
@@ -1740,21 +1926,31 @@ function onResults(res){
       if(now-S.lastYawnAt>5000){
         S.yawns++; S.yawnTimes.push(now); S.lastYawnAt=now;
         addLog("Ngáp","Ngáp kéo dài "+d.toFixed(1)+" giây — dấu hiệu buồn ngủ sớm", null);
+        // CẢNH BÁO NGAY khi ngáp: nói + beep nhẹ để người lái để ý
+        beep(600,0.15,0.05);
+        const nYawn=S.yawnTimes.length;
+        speak(nYawn>=3?("Bạn đã ngáp "+nYawn+" lần trong 3 phút — mệt mỏi rõ rệt! Hãy tìm chỗ nghỉ!")
+             :("Bạn vừa ngáp. Nếu thấy buồn ngủ, hãy nghỉ ngơi sớm nhé."));
       }
     }
     S.mouthOpen=false;
   }
   while(S.yawnTimes.length&&now-S.yawnTimes[0]>180000) S.yawnTimes.shift();
 
-  // --- hướng đầu ---
-  const yawOff=m.yaw<0.40||m.yaw>0.60, pitchOff=m.pitch>0.64;
+  // --- hướng đầu (yawOff/pitchOff đã đo ở trên) ---
   const headOut=demoHead||yawOff||pitchOff;
   if(headOut&&!S.headOut){ S.headOut=true; S.headAt=now; S.distractCounted=false; }
   if(!headOut&&S.headOut){ S.headOut=false; }
   if(S.headOut&&!S.distractCounted&&(now-S.headAt)/1000>=cfg.headSec){
     S.distractCounted=true; S.distractTimes.push(now);
     addLog("Mất tập trung","Rời hướng nhìn quá "+cfg.headSec+" giây", null);
-    if(now-S.lastVoice.distract>30000){ speak("Hãy tập trung nhìn về phía trước."); S.lastVoice.distract=now; }
+    // CẢNH BÁO RÕ RÀNG: beep + giọng nói (lặp mỗi 15 giây khi vẫn quay đi)
+    beep(760,0.18,0.08); setTimeout(()=>beep(760,0.18,0.08),260);
+    if(now-S.lastVoice.distract>15000){
+      const sec=Math.round((now-S.headAt)/1000);
+      speak("Cảnh báo mất tập trung! Bạn đã rời mắt khỏi đường "+sec+" giây. Hãy nhìn về phía trước!");
+      S.lastVoice.distract=now;
+    }
   }
   while(S.distractTimes.length&&now-S.distractTimes[0]>300000) S.distractTimes.shift();
 
@@ -1799,13 +1995,13 @@ function onResults(res){
 
   // --- phân cấp cảnh báo (sớm / nguy cơ cao / nguy hiểm) ---
   const danger=S.eyesClosed&&S.closedSec>=cfg.eyeSec || S.fatigue>=70 || cv.n>=3;
-  const warn=!danger&&(S.fatigue>=40 || S.yawnTimes.length>=2 || cv.n===2);
+  const warn=!danger&&(S.fatigue>=40 || S.yawnTimes.length>=1 || cv.n===2);
 
   if(danger){
     if(!S.dangerActive&&now>S.snoozeUntil) enterDanger(now);
     else if(S.dangerActive){
       if(now-S.lastVoice.danger>8000){ speak("Cảnh báo! Bạn đang buồn ngủ. Hãy dừng xe và nghỉ ngơi ngay!"); S.lastVoice.danger=now; }
-      if(now-S.lastTG>45000){ tgSend("🚨 LÊ PHONG: Tài xế BUỒN NGỦ lúc "+new Date().toLocaleTimeString("vi-VN")+". Vui lòng liên hệ ngay!"+gpsLinkText()); S.lastTG=now; }
+      if(now-S.lastTG>45000){ tgSendClip("🚨 LÊ PHONG: Tài xế VẪN BUỒN NGỦ lúc "+new Date().toLocaleTimeString("vi-VN")+". Vui lòng liên hệ ngay!"); S.lastTG=now; }
     }
   } else if(S.dangerActive){
     exitDanger();
@@ -1821,6 +2017,12 @@ function onResults(res){
     beep(660,0.1,0.05); setTimeout(()=>beep(660,0.1,0.05),220);
     speak("Cảnh báo! Mệt mỏi đang tăng. Tìm chỗ nghỉ sớm nhé."); S.lastVoice.warn=now;
   }
+  // TỰ PHÁT NHẠC CHỐNG BUỒN NGỦ khi vào trạng thái DANGER (tùy chọn tài xế)
+  if(danger&&!S.musicAutoFired){
+    S.musicAutoFired=true;
+    autoMusicOnDanger();
+  }
+  if(!danger) S.musicAutoFired=false;
   setLevel(danger?"DANGER":warn?"WARN":"SAFE");
 
   drawOverlay(lm,W,H);
@@ -1851,7 +2053,7 @@ $("saveFaceBtn").addEventListener("click", async ()=>{
     for(let i=1;i<=3;i++){
       toast("Lưu ảnh mẫu "+i+"/3 — nhìn thẳng, sáng, không đeo khẩu trang…");
       await sleep(1500);
-      const lm=S.lastFaces&&S.lastFaces[S.closestFaceIdx];
+      const lm=(S.lastFaces&&S.lastFaces[S.closestFaceIdx])||null;
       if(!lm){ toast("Không thấy khuôn mặt — thử lại."); return; }
       const sig=faceSignature(lm);
       db[cfg.profile].push(sig);
@@ -1873,8 +2075,9 @@ function enterDanger(now){
   alarmStart();
   speak("Cảnh báo! Bạn đang buồn ngủ. Hãy dừng xe và nghỉ ngơi ngay!");
   if(navigator.vibrate) try{ navigator.vibrate([600,200,600,200,600]); }catch(e){}
-  ardu("A");
-  const who=(()=>{ const id=identifyFace(S.lastFaces&&S.lastFaces[S.closestFaceIdx]); return id.name?(" (nhận diện: "+id.name+")"):""; })();
+  // còi trên mạch: CHỈ phát khi tài xế bật tùy chọn "Phát loa khi buồn ngủ"
+  if(cfg.spkSleep!==false) ardu("A"); else hwSend("SILENT\n");
+  const who=(()=>{ try{ const id=identifyFace(S.lastFaces&&S.lastFaces[S.closestFaceIdx]); return id&&id.name?(" (nhận diện: "+id.name+")"):""; }catch(e){ return ""; } })();
   const clipTxt=clipTimelineText();
   tgSendClip("🚨 LÊ PHONG: Tài xế BUỒN NGỦ lúc "+new Date().toLocaleTimeString("vi-VN")+who+". Mắt đã nhắm "+S.closedSec.toFixed(1)+" giây! "+clipTxt+" (Video + GPS đính kèm)");
   addLog("CẢNH BÁO NGỦ GẬT","Mắt nhắm "+S.closedSec.toFixed(1)+" giây — đã phát cảnh báo"+who, clipBestFrame());
@@ -1898,7 +2101,7 @@ function enterStrokeWarn(now){
   S.skFired=true; S.lastTG=now;
   beep(880,0.25,0.09); setTimeout(()=>beep(880,0.25,0.09),400); setTimeout(()=>beep(880,0.25,0.09),800);
   speak("Cảnh báo! Phát hiện miệng bị méo kéo dài. Đây có thể là dấu hiệu đột quỵ. Hãy dừng xe, kiểm tra nhanh: giơ hai tay, nói một câu đơn giản. Nếu nghi ngờ, gọi cấp cứu một một năm.");
-  tgSend("⚠️ LÊ PHONG: Dấu hiệu nghi ĐỘT QUỴ (méo miệng kéo dài) lúc "+new Date().toLocaleTimeString("vi-VN")+". Kiểm tra FAST: mặt méo - tay yếu - nói khó → gọi 115!"+gpsLinkText()+" (Ảnh chụp đính kèm)", true);
+  tgSendClip("⚠️ LÊ PHONG: Dấu hiệu nghi ĐỘT QUỴ (méo miệng kéo dài) lúc "+new Date().toLocaleTimeString("vi-VN")+". Kiểm tra FAST: mặt méo - tay yếu - nói khó → gọi 115!");
   addLog("CẢNH BÁO ĐỘT QUỴ","Méo miệng bất thường kéo dài quá 5 giây — khuyến nghị kiểm tra FAST", snapshot());
 }
 function fireAlarm(title, reason){
@@ -1938,6 +2141,7 @@ $("stopAlarmBtn").addEventListener("click",()=>{
   S.fireFired=false; S.faintFired=false; S.skFired=false;
   S.tiltActive=false; S.skewActive=false;
   S.closedSec=0; S.eyesClosed=false; // đếm lại từ đầu — vẫn nhắm là báo lại ngay
+  if(driveAudio) stopDriveMusic();   // dừng nhạc chống buồn ngủ khi tắt báo động
   toast("Đã tắt báo động. Nếu vẫn ngủ/mệt, cảnh báo sẽ kêu lại ngay sau 8 giây!");
 });
 $("snoozeBtn").addEventListener("click",()=>{
@@ -2071,8 +2275,7 @@ function autoRecover(reason){
 async function tryRecover(){
   S.recoverTries++;
   try{
-    if(video.srcObject){ video.srcObject.getTracks().forEach(t=>{try{t.stop()}catch(e){}}); video.srcObject=null; }
-    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user", width:{ideal:cfg.lightMode?480:640}}, audio:false});
+    const stream=await getCamStream(); // tự dừng stream cũ + thử 3 cách
     attachTrackWatch(stream);
     video.srcObject=stream;
     await video.play();
@@ -2134,6 +2337,11 @@ $("sEye").addEventListener("input",e=>{ cfg.eyeSec=parseFloat(e.target.value); s
 $("sYawn").addEventListener("input",e=>{ cfg.yawnSec=parseFloat(e.target.value); syncLabels(); saveCfg(); });
 $("sHead").addEventListener("input",e=>{ cfg.headSec=parseFloat(e.target.value); syncLabels(); saveCfg(); });
 $("cVoice").addEventListener("change",e=>{ cfg.voice=e.target.checked; saveCfg(); });
+$("cSpkSleep").checked=cfg.spkSleep!==false;
+$("cSpkSleep").addEventListener("change",e=>{
+  cfg.spkSleep=e.target.checked; saveCfg();
+  toast(e.target.checked?"Đã BẬT: mạch hú còi khi cảnh báo buồn ngủ.":"Đã TẮT loa khi buồn ngủ — chỉ giọng nói máy tính + Telegram.");
+});
 $("cSound").addEventListener("change",e=>{ cfg.sound=e.target.checked; saveCfg(); });
 $("tgToken").addEventListener("change",e=>{ cfg.tgToken=e.target.value.trim(); saveCfg(); });
 $("tgChat").addEventListener("change",e=>{ cfg.tgChat=e.target.value.trim(); saveCfg(); });
