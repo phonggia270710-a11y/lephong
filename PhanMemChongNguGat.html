@@ -637,6 +637,7 @@ const S = {
   recovering:false, recoverTries:0, userPaused:false, lastVideoFrame:0, rafCount:0,
   tiltDeg:0, tiltStart:0, tiltActive:false, faceGoneAt:0, faintArmed:false, faintFired:false, goneAfterTilt:false, stableSince:0,
   cvFired:false, identShownAt:0, idVerifiedOnce:false, musicAutoFired:false,
+  voiceFallbackNoted:false, volumeWarned:false, lastSpeakTime:0,
   skewStart:0, skewActive:false, skFired:false, skewCal:0, skewCalN:0,
   sparkData:[], sparkLast:0,
   earBuf:[], earHold:0, closedStreak:0, openStreak:0, medEar:0, closedAcc:0, openedAt:0,
@@ -673,34 +674,71 @@ function alarmStart(){
 function alarmStop(){ if(alarmTimer){ clearInterval(alarmTimer); alarmTimer=null; } }
 
 // ---------- giọng nói ----------
+/* Vấn đề "không nghe thấy giọng đọc" thường gặp:
+   (1) Máy chưa cài giọng tiếng Việt → bản cũ BỎ QUÊT lặng lẽ (sai!).
+       Bản mới: fallback sang giọng khác + đọc bằng từ vựng tiếng Việt,
+       hiển thị thông báo rõ ràng trên màn hình.
+   (2) Âm lượng hệ thống 0 hoặc trình duyệt bị tắt tiếng (biểu tượng 🔇).
+   (3) Checkbox "Giọng nói tiếng Việt" bị tắt trong Cài đặt.
+   (4) Chrome chặn tự động phát — cần bấm nút ít nhất 1 lần trước (nút Bật camera đã tính là tương tác). */
 function getVietVoice(){
   const vs=speechSynthesis.getVoices();
   return vs.find(x=>(x.lang||"").toLowerCase().indexOf("vi")===0);
 }
 function speak(t){
-  if(!cfg.voice || !("speechSynthesis" in window)) return;
+  if(!cfg.voice || !("speechSynthesis" in window)){ return; }
   const v=getVietVoice();
-  if(!v && !cfg.voiceAny){ updateVoiceInfo(false); return; }
+  // FALLBACK: không có giọng Việt vẫn ĐỌC bằng giọng khác (bản cũ lặng lẽ bỏ qua — sửa!)
+  // Đánh dấu voiceAny cho phiên: 1 lần đã cho phép, các lần sau không hỏi lại
+  const useFallback=!v;
+  if(useFallback && cfg.voiceAny===false && !S.voiceFallbackNoted){
+    S.voiceFallbackNoted=true;
+    toast("Máy chưa có giọng tiếng Việt — sẽ đọc bằng giọng khác. Cài giọng Việt: Cài đặt Windows → Time & Language → Speech → Add voices.");
+  }
   try{
     speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(t); u.lang="vi-VN"; u.rate=1;
+    const u=new SpeechSynthesisUtterance(t);
+    u.lang=useFallback?"en-US":"vi-VN";
+    u.rate=1; u.volume=1; u.pitch=1;
+    // Chọn giọng: ưu tiên giọng Việt; nếu không có thì giọng đầu tiên available (hoặc để mặc định)
     if(v) u.voice=v;
-    u.onerror=()=>{ if(!v) updateVoiceInfo(false); };
+    else if(!useFallback) u.voice=null;
+    u.onerror=(ev)=>{ updateVoiceInfo(false); console.warn("[Voice] Lỗi đọc:", ev.error||ev); };
     speechSynthesis.speak(u);
-  }catch(e){}
+    // Kiểm tra sau 1 giây: nếu speechSynthesis nhận lệnh nhưng không phát → âm lượng/tắt tiếng
+    setTimeout(()=>{
+      if(speechSynthesis.speaking||speechSynthesis.pending) return; // đang đọc — OK
+      if(S.lastSpeakTime && Date.now()-S.lastSpeakTime<2000){
+        // vừa yêu cầu đọc nhưng không speaking → có thể âm lượng tắt
+        if(!S.volumeWarned){ S.volumeWarned=true; toast("⚠ Giọng đọc không phát ra âm thanh — kiểm tra âm lượng hệ thống và biểu tượng loa trên trình duyệt!"); }
+      }
+    },1500);
+    S.lastSpeakTime=Date.now();
+  }catch(e){ console.warn("[Voice] Exception:", e); }
 }
 function stopSpeak(){ try{ speechSynthesis.cancel(); }catch(e){} }
 function updateVoiceInfo(hasVi){
   const el=$("voiceInfo"); if(!el) return;
   const vs=("speechSynthesis" in window)?speechSynthesis.getVoices():[];
   const vi=vs.find(x=>(x.lang||"").toLowerCase().indexOf("vi")===0);
-  if(vi){ el.textContent="Giọng tiếng Việt: sẵn sàng ("+vi.name+")"; }
-  else if(hasVi===false){ el.textContent="Máy chưa có giọng tiếng Việt — đang đọc giọng khác. Cài giọng Việt trong Cài đặt Windows → Time & Language → Speech."; }
-  else{ el.textContent="Chưa có giọng tiếng Việt trên máy — vẫn đọc được nhưng bằng giọng khác."; }
+  if(vi){
+    el.textContent="Giọng tiếng Việt: sẵn sàng ("+vi.name+") — đọc bằng loa máy tính";
+    el.style.color="var(--green)";
+  }
+  else if(vs.length===0){
+    el.textContent="Đang tải danh sách giọng… (nếu mãi không hiện, máy chưa cài giọng TTS nào)";
+    el.style.color="var(--amber)";
+  }
+  else{
+    el.textContent="Chưa có giọng tiếng Việt ("+vs.length+" giọng khác sẵn có) — vẫn đọc được, phát âm tiếng Việt sẽ nghe khác. Cài giọng Việt: Cài đặt Windows → Time & Language → Speech.";
+    el.style.color="var(--amber)";
+  }
 }
 if("speechSynthesis" in window){
   speechSynthesis.getVoices();
   speechSynthesis.onvoiceschanged=()=>{ speechSynthesis.getVoices(); updateVoiceInfo(); };
+  setTimeout(updateVoiceInfo, 500);  // gọi sớm sau khi trang mở
+  setTimeout(updateVoiceInfo, 2000); // gọi lại — một số máy load giọng chậm
 }
 
 // ---------- telegram (kèm ảnh) + zalo ----------
@@ -1373,63 +1411,108 @@ function drawGauge(){
   x.fillText("MỨC MỆT MỎI", cx, cy+72);
 }
 
-// ---------- vẽ overlay trên camera ----------
+// ---------- vẽ overlay trên camera — KIỂU HUD HIỆN ĐẠI ----------
 /* Video bị lật gương bằng CSS (scaleX(-1)), canvas KHÔNG lật — nên mọi tọa độ điểm
-   mốc phải tự lật x → W-x khi vẽ. Chữ vẽ thẳng (không lật) để đọc được đúng. */
+   mốc phải tự lật x → W-x khi vẽ. Chữ vẽ thẳng (không lật) để đọc được đúng.
+   Thiết kế mới: KHÔNG khung vuông, KHÔNG lưới mesh. Thay bằng:
+   - Nhãn kính (glass) gắn trên mắt + miệng, hiển thị số đo CM ước lượng
+   - Vòng tròn mờ quanh vùng mắt, vòm cong nối đến nhãn
+   - Hàng đo có mốc vạch (tick) như thiết bị đo thật
+   - Đánh giá trạng thái đổi màu theo ngưỡng: xanh = ổn, vàng = ríu mắt, đỏ = nhắm */
 function mx(x, W){ return W - x; } // lật ngang một điểm
+// Xấp xỉ khoảng cách pixel sang cm dựa vào khoảng cách trán-cằm của người dùng (≈ 18-22cm)
+function px2cm(px, faceH){
+  // khoảng cách trán (lm10) đến cằm (lm152) ≈ 20cm trung bình
+  if(faceH<=0) return 0;
+  return Math.round((px/faceH)*20*10)/10; // 1 chữ số thập phân
+}
 function drawOverlay(lm, W, H){
   octx.clearRect(0,0,W,H);
-  // vẽ khung cho TẤT CẢ các mặt — mặt gần nhất nổi bật hơn
   const faces=S.lastFaces||[];
-  faces.forEach((f,i)=>{
-    if(!f||!f[454]||!f[234]||!f[152]||!f[10]) return; // mặt thiếu điểm mốc → bỏ qua
-    const xs=f.map(p=>mx(p.x*W,W)), ys=f.map(p=>p.y*H);
-    const minX=Math.min(...xs), maxX=Math.max(...xs);
-    const minY=Math.min(...ys), maxY=Math.max(...ys);
-    const isClosest=(i===S.closestFaceIdx);
-    octx.beginPath();
-    octx.roundRect(minX-8, minY-8, (maxX-minX)+16, (maxY-minY)+16, isClosest?10:6);
-    octx.strokeStyle=isClosest?"#36E4FF":"rgba(126,151,181,.6)";
-    octx.lineWidth=isClosest?3:1.5;
-    octx.stroke();
-    if(isClosest){
-      octx.fillStyle="#36E4FF";
-      octx.font="700 13px 'Be Vietnam Pro',sans-serif";
-      octx.textAlign="center";
-      octx.fillText("NGƯỜI GẦN NHẤT", (minX+maxX)/2, minY-14);
-      octx.textAlign="left";
-    }
-  });
   if(!lm) return;
-  const poly=(idx,color,w,close)=>{
+  const px=i=>mx(lm[i].x*W,W), py=i=>lm[i].y*H;
+  const faceH=Math.hypot(px(TOP)-px(CHIN), py(TOP)-py(CHIN)); // trán-cằm để chuẩn hóa cm
+
+  // ===== VÒNG TRÒN MỜ QUANH MẶT (thay cho khung vuông) =====
+  const cx=(px(LCHEEK)+px(RCHEEK))/2, cyy=(py(TOP)+py(CHIN))/2;
+  const rFace=Math.max(Math.hypot(px(RCHEEK)-px(LCHEEK), py(RCHEEK)-py(LCHEEK))/2, 10)+14;
+  octx.beginPath();
+  octx.arc(cx, cyy, rFace, -Math.PI*0.85, -Math.PI*0.15); // vòm trên
+  octx.strokeStyle="rgba(54,228,255,.35)"; octx.lineWidth=2; octx.stroke();
+  octx.beginPath();
+  octx.arc(cx, cyy, rFace, Math.PI*0.15, Math.PI*0.85); // vòm dưới
+  octx.strokeStyle="rgba(54,228,255,.18)"; octx.lineWidth=2; octx.stroke();
+  // chấm 2 đầu vòm
+  [[-0.85],[-0.15],[0.15],[0.85]].forEach(([a])=>{
+    octx.beginPath(); octx.arc(cx+Math.cos(Math.PI*a)*rFace, cyy+Math.sin(Math.PI*a)*rFace, 3, 0, Math.PI*2);
+    octx.fillStyle="rgba(54,228,255,.55)"; octx.fill();
+  });
+
+  // ===== NHÃN KÍNH TRÊN MẮT TRÁI (liên dịch EAR → cm) =====
+  const eyeStates=[];
+  const drawEyeLabel=(idx, label)=>{
+    const pts=idx.map(i=>({x:px(i),y:py(i)}));
+    const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
+    const ex=(Math.min(...xs)+Math.max(...xs))/2, ey=(Math.min(...ys)+Math.max(...ys))/2;
+    const wEye=Math.max(...xs)-Math.min(...xs);
+    const hEye=Math.max(...ys)-Math.min(...ys);
+    const cmH=px2cm(hEye, faceH);
+    const state = cmH<=0.35 ? "bad" : cmH<=0.75 ? "warn" : "ok";
+    eyeStates.push(state);
+    const col = state==="bad"?"#FF4D4D":state==="warn"?"#FFB300":"#2FD68C";
+    // nhãn nằm trên mắt
+    const bw=118, bh=30, bx=ex-bw/2, by=ey-46;
+    octx.beginPath(); octx.roundRect(bx, by, bw, bh, 9);
+    octx.fillStyle="rgba(7,17,31,.82)"; octx.fill();
+    octx.strokeStyle=col; octx.lineWidth=1.6; octx.stroke();
+    octx.fillStyle=col;
+    octx.font="800 12.5px 'Be Vietnam Pro',sans-serif";
+    octx.textAlign="center"; octx.textBaseline="middle";
+    octx.fillText(label+" "+cmH.toFixed(1)+" cm", ex, by+bh/2);
+    // đường nối từ nhãn xuống mắt
+    octx.beginPath(); octx.moveTo(ex, by+bh); octx.lineTo(ex, ey-hEye/2-2);
+    octx.strokeStyle=col; octx.lineWidth=1.2; octx.stroke();
+    // vòng mờ quanh mắt
+    octx.beginPath(); octx.ellipse(ex, ey, wEye/2+7, hEye/2+7, 0, 0, Math.PI*2);
+    octx.strokeStyle=col+"88"; octx.lineWidth=1.4; octx.stroke();
+    // vạch đo dọc 2 bên mắt (như thước đo)
     octx.beginPath();
-    idx.forEach((i,k)=>{ const p=lm[i]; if(k===0) octx.moveTo(mx(p.x*W,W),p.y*H); else octx.lineTo(mx(p.x*W,W),p.y*H); });
-    if(close) octx.closePath();
-    octx.strokeStyle=color; octx.lineWidth=w; octx.stroke();
+    octx.moveTo(ex-wEye/2-10, ey-hEye/2); octx.lineTo(ex-wEye/2-10, ey+hEye/2);
+    octx.strokeStyle=col; octx.lineWidth=1.2; octx.stroke();
+    octx.beginPath();
+    octx.moveTo(ex+wEye/2+10, ey-hEye/2); octx.lineTo(ex+wEye/2+10, ey+hEye/2);
+    octx.strokeStyle=col; octx.lineWidth=1.2; octx.stroke();
   };
-  // ---- LƯỚI MESH PHỦ KHUÔN MẶT (như hình AI nhận diện) ----
-  // MediaPipe FaceMesh script (đã tải) cung cấp biến toàn cục FACEMESH_TESSELATION
-  // (~2600 cạnh). Vẽ mờ, đổi màu theo trạng thái: trắng-xanh khi tỉnh, hồng-đỏ khi
-  // nhắm mắt/ngủ gật. Không có thì bỏ qua — không gây lỗi.
-  if(window.FACEMESH_TESSELATION){
-    const TESS=window.FACEMESH_TESSELATION;
-    const mc=S.eyesClosed?"rgba(255,90,120,.38)":"rgba(200,235,255,.30)";
-    octx.beginPath();
-    TESS.forEach((c)=>{
-      const a=lm[c[0]], b=lm[c[1]];
-      if(!a||!b) return;
-      octx.moveTo(mx(a.x*W,W),a.y*H);
-      octx.lineTo(mx(b.x*W,W),b.y*H);
-    });
-    octx.strokeStyle=mc; octx.lineWidth=0.7; octx.stroke();
-  }
-  octx.globalAlpha=0.5; poly(OVAL,"#4A6480",1.5,false); octx.globalAlpha=1;
-  const eyeColor = S.eyesClosed ? "#FF4D4D" : "#2FD68C";
-  poly(L_EYE, eyeColor, S.eyesClosed?3:2, true);
-  poly(R_EYE, eyeColor, S.eyesClosed?3:2, true);
-  poly([ML,MTOP,MR,MBOT], S.mouthOpen?"#FFB300":"#4A6480", 2, true);
+  drawEyeLabel(L_EYE, "Mắt L");
+  drawEyeLabel(R_EYE, "Mắt R");
+
+  // ===== NHÃN KÍNH TRÊN MIỆNG (liên dịch MAR → cm) =====
+  const mPts=[ML,MTOP,MR,MBOT].map(i=>({x:px(i),y:py(i)}));
+  const mxs=mPts.map(p=>p.x), mys=mPts.map(p=>p.y);
+  const mcx=(Math.min(...mxs)+Math.max(...mxs))/2, mcy=(Math.min(...mys)+Math.max(...mys))/2;
+  const mW=Math.max(...mxs)-Math.min(...mxs);
+  const mH=Math.max(...mys)-Math.min(...mys);
+  const mouthCm=px2cm(mH, faceH);
+  const mState = mouthCm>=1.6 ? "warn" : "ok"; // miệng há ~1.6cm+ = có thể ngáp
+  const mCol = mState==="warn"?"#FFB300":"#2FD68C";
+  const mbw=150, mbh=30, mbx=mcx-mbw/2, mby=mcy+Math.max(mH/2,10)+12;
+  octx.beginPath(); octx.roundRect(mbx, mby, mbw, mbh, 9);
+  octx.fillStyle="rgba(7,17,31,.82)"; octx.fill();
+  octx.strokeStyle=mCol; octx.lineWidth=1.6; octx.stroke();
+  octx.fillStyle=mCol;
+  octx.font="800 12.5px 'Be Vietnam Pro',sans-serif";
+  octx.textAlign="center"; octx.textBaseline="middle";
+  octx.fillText("Miệng "+mouthCm.toFixed(1)+" cm", mcx, mby+mbh/2);
+  octx.beginPath(); octx.moveTo(mcx, mby); octx.lineTo(mcx, mcy+mH/2+2);
+  octx.strokeStyle=mCol; octx.lineWidth=1.2; octx.stroke();
+  // vòng mờ quanh miệng
+  octx.beginPath(); octx.ellipse(mcx, mcy, mW/2+7, mH/2+7, 0, 0, Math.PI*2);
+  octx.strokeStyle=mCol+"88"; octx.lineWidth=1.4; octx.stroke();
+
+  // ===== HÀNG TRẠNG THÁI: NHẮM / RÍU / MỞ (trên đỉnh đầu) =====
+  // giữ chấm mũi
   const n=lm[NOSE];
-  octx.beginPath(); octx.arc(mx(n.x*W,W),n.y*H,4,0,Math.PI*2); octx.fillStyle="#FFB300"; octx.fill();
+  octx.beginPath(); octx.arc(px(NOSE),py(NOSE),4,0,Math.PI*2); octx.fillStyle="#FFB300"; octx.fill();
 }
 
 // ---------- các chỉ số ----------
