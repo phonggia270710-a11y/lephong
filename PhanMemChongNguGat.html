@@ -9,7 +9,20 @@
 <style>
 /* ============================================================
    LÊ PHONG — FUTURISTIC AUTOMOTIVE AI DASHBOARD (PREMIUM)
-   v18: + SỬA 12 lỗi theo đánh giá chuyên sâu:
+   v19.1: + extendedWatch chạy cả khi mất mặt (đỗ tự động + PIR kích hoạt được)
+        + resetTimers chỉ tắt cảnh báo ngủ gật — ngất/cháy/trẻ không bị đè tắt
+        + đỗ tự động không báo ngất nhầm khi tài xế đứng dậy rời xe
+        + video: vòng đệm 90 khúc + quay sạch 6s bằng MediaRecorder mới khi cảnh báo
+        + THƯ VIỆN NHẠC IndexedDB: nhiều bài, điều khiển đầy đủ, lưu vĩnh viễn
+        + ĐỖ XE KÉP: thủ công + tự động (thời gian chỉnh, đồng hồ, tự thoát khi chủ về)
+        + demo không gửi Telegram thật (ô tích riêng), thời gian demo theo ngưỡng
+        + CSV chống công thức Excel, resetBtn đủ biến, chính tả NGẤT XỈU, escHtml hồ sơ
+        + THƯ VIỆN NHẠC IndexedDB: nhiều bài, điều khiển đầy đủ, lưu vĩnh viễn
+        + ĐỖ XE KÉP: thủ công + tự động (thời gian chỉnh, đồng hồ, tự thoát khi chủ về)
+        + ƯU TIÊN CẢNH BÁO: cháy > ngất > trẻ em > ngủ gật; exitDanger chỉ tắt đúng loại
+        + cờ calibrating, ngất cần gục trước/mất mặt 5s+PIR, đột quỵ chỉ frontal
+        + heartbeat mạch 6s, RTC không đóng băng, MQ-2 warm-up 60s, LDR cảnh báo tối
+        + ngắt ESP32 chuẩn, chống 2 vòng aiLoop, XSS-safe, Zalo không tự ẩn
           ardu("F") tắt quạt thật, bỏ PARK ON/RESCUE trùng, video clip giữ header
           stopAlarm reset PERCLOS/fatigue, hiệu chuẩn có cờ chặn báo động
           ngưỡng mắt nội suy calClosed + trễ đúng chiều + khóa earHold khi có hồ sơ
@@ -115,7 +128,7 @@ main{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1.5fr 1fr
 .cam-wrap{position:relative;background:#03060C;aspect-ratio:16/10;border-radius:18px 18px 0 0;overflow:hidden}
 .cam-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 80px rgba(0,0,0,.55)}
 .cam-wrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-.cam-wrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.cam-wrap canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cam-hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(3,7,14,.82);backdrop-filter:blur(6px);text-align:center;padding:20px}
 .cam-hint p{color:var(--mut);font-size:13px;max-width:42ch;line-height:1.55}
 .cam-hint.hide{display:none}
@@ -195,6 +208,10 @@ input[type=range]{accent-color:var(--cyan)}
 .profile-row select{flex:1}
 .bio-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .bio-chip{font-size:11.5px;color:var(--cyan);background:rgba(0,200,255,.07);border:1px solid rgba(0,200,255,.3);border-radius:8px;padding:4px 10px}
+.badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:8px;display:inline-block}
+.badge.g{background:rgba(47,214,140,.15);color:var(--green)}
+.badge.r{background:rgba(255,77,77,.15);color:var(--red)}
+.badge.a{background:rgba(255,179,0,.15);color:var(--amber)}
 
 /* ---------- TIMELINE GIẢI CỨU ---------- */
 .rt-step{
@@ -323,17 +340,31 @@ input[type=range]{accent-color:var(--cyan)}
     </div>
 
     <div class="panel" style="margin-top:16px">
-      <h3>🎵 Nhạc chống buồn ngủ <small>— cho tài xế, không liên quan cảnh báo trẻ em</small></h3>
+      <h3>🎵 Nhạc chống buồn ngủ <small>— thư viện nhiều bài, lưu vĩnh viễn trên máy</small></h3>
       <div class="demo-row" style="align-items:center">
-        <button class="ghost" id="selectMusicBtn">📁 Chọn nhạc từ máy</button>
-        <button class="ghost" id="playMusicBtn" style="display:none">▶ Phát nhạc</button>
+        <button class="ghost" id="addMusicBtn">＋ Thêm bài vào thư viện</button>
+        <button class="ghost" id="playMusicBtn" style="display:none">▶ Phát</button>
         <button class="ghost" id="stopMusicBtn" style="display:none">⏹ Dừng</button>
-        <span class="note" id="musicLbl" style="margin:0;flex:1;min-width:160px">Chưa chọn nhạc — bấm 'Chọn nhạc' để tải bài lên</span>
+        <button class="ghost" id="prevMusicBtn" style="display:none">⏮ Trước</button>
+        <button class="ghost" id="nextMusicBtn" style="display:none">⏭ Sau</button>
       </div>
-      <div class="checks" style="margin-top:8px">
-        <label><input type="checkbox" id="cMusicAuto" checked> Tự động phát nhạc khi có CẢNH BÁO BUỒN NGỦ</label>
+      <div id="musicList" style="margin-top:10px;max-height:170px;overflow-y:auto"></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:8px;flex-wrap:wrap">
+        <label style="margin:0;font-size:13px;color:var(--mut)">Âm lượng</label>
+        <input type="range" id="musicVol" min="0" max="100" value="80" style="width:140px">
+        <span class="val" id="musicVolLbl" style="font-size:13px">80%</span>
       </div>
-      <p class="note">Nhạc phát trên loa máy tính. Hỗ trợ MP3/WAV/M4A. File chỉ dùng trong phiên này — mỗi lần mở phần mềm chọn lại bài (hoặc bấm phát, nếu chưa chọn sẽ hiện cửa sổ chọn file). Khi cảnh báo buồn ngủ, nhạc tự phát giúp bạn tỉnh táo (có thể tắt ô trên).</p>
+      <div class="checks" style="margin-top:8px;gap:14px">
+        <label>Chế độ phát:
+          <select id="musicMode" style="width:auto;display:inline-block;padding:5px 8px;font-size:13px">
+            <option value="loop1">Lặp 1 bài</option>
+            <option value="seq">Lần lượt</option>
+            <option value="rand">Ngẫu nhiên</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13.5px"><input type="checkbox" id="cMusicAuto" checked> Tự phát bài mặc định khi CẢNH BÁO BUỒN NGỦ</label>
+      </div>
+      <p class="note" id="musicInfo">Chưa có bài nào — bấm "Thêm bài vào thư viện" (MP3/WAV/M4A/OGG). Danh sách lưu bằng IndexedDB — không mất khi F5 hay mở lại trình duyệt.</p>
     </div>
 
     <div class="panel" style="margin-top:16px">
@@ -345,6 +376,9 @@ input[type=range]{accent-color:var(--cyan)}
         <button class="ghost" id="demoFire">Giả lập cháy trên xe</button>
         <button class="ghost" id="demoChild">Giả lập trẻ ngồi lâu trong xe</button>
         <button class="ghost" id="demoWindow">Giả lập mở cửa sổ (khi có người)</button>
+      </div>
+      <div class="checks" style="margin-top:8px">
+        <label><input type="checkbox" id="cDemoTG"> Cho phép Giả lập gửi Telegram thật (mặc định TẮT — tránh spam người thân)</label>
       </div>
     </div>
 
@@ -364,6 +398,25 @@ input[type=range]{accent-color:var(--cyan)}
       <p class="note" style="margin-top:6px">Phát hiện cháy/khói do cảm biến phần cứng đảm nhiệm: <b>KY-026</b> (lửa) và <b>MQ-2</b> (khói) nối với mạch ESP32 — chính xác hơn AI camera và hoạt động cả khi camera bị che.</p>
       <button class="ghost" id="parkBtn" style="width:100%;margin-top:10px">Chế độ đỗ xe — tôi đã rời xe</button>
       <p class="note">Chế độ đỗ xe: nếu vẫn phát hiện người ngồi trong xe quá 20 giây, LÊ PHONG sẽ hú còi và gửi cảnh báo khẩn cấp về Telegram — chống bỏ quên trẻ em trên xe.</p>
+
+      <div style="border:1px solid rgba(128,92,255,.4);border-radius:12px;padding:12px 14px;margin-top:12px;background:rgba(128,92,255,.06)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--text)">
+            <input type="checkbox" id="cParkAuto"> 🤖 <b>Đỗ xe TỰ ĐỘNG</b> — tự kích hoạt khi tài xế rời khỏi camera
+          </label>
+        </div>
+        <label style="margin-top:10px">Vắng tài xế bao lâu thì kích hoạt: <span class="val" id="vParkAuto">30 giây</span></label>
+        <input type="range" id="sParkAuto" min="10" max="900" step="5" value="30">
+        <div style="display:flex;align-items:center;gap:14px;margin-top:8px;flex-wrap:wrap">
+          <div style="font-size:13px;color:var(--mut)">Đồng hồ vắng mặt:</div>
+          <div style="font-family:Consolas,monospace;font-size:26px;font-weight:800;color:var(--purple);font-variant-numeric:tabular-nums" id="parkTimer">--:--</div>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13.5px;color:var(--text)"><input type="checkbox" id="cParkPir" checked> Dùng thêm cảm biến PIR phần cứng</label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13.5px;color:var(--text)"><input type="checkbox" id="cParkReturn" checked> Tự THOÁT đỗ xe khi chủ xe quay lại (mặt ổn định 5s)</label>
+        </div>
+        <label style="margin-top:8px">Thời gian xác nhận còn người trước khi giải cứu: <span class="val" id="vParkRes">20 giây</span></label>
+        <input type="range" id="sParkRes" min="5" max="60" step="5" value="20">
+        <p class="note">Tự động: khi camera không thấy mặt tài xế (hoặc mặt thay đổi) đủ thời gian trên → tự bật chế độ đỗ. Chủ xe quay lại (mặt ổn định 5s, không tính hành khách) → tự thoát đỗ xe. Không đếm khi đang hiệu chuẩn/tạm dừng/đang phục hồi camera.</p>
+      </div>
       <p class="note" style="margin-top:6px"><b>Lưu ý trung thực:</b> AI KHÔNG xác định tuổi từ kích thước khuôn mặt — nó chỉ ước lượng "có thể có trẻ nhỏ" khi một khuôn mặt nhỏ hơn rõ rệt cả so với tài xế (−22%) lẫn so với khung hình (<10%). Người lớn ngồi xa camera vẫn có thể bị ước lượng nhầm. Hãy luôn kiểm tra trực tiếp; cảm biến PIR (phần cứng) là kênh độc lập phát hiện người còn trong xe.</p>
     </div>
 
@@ -401,7 +454,7 @@ input[type=range]{accent-color:var(--cyan)}
         <div class="stat"><b id="hwLux">—</b><span>Ánh sáng xe (LDR)</span></div>
         <div class="stat"><b id="hwClock">—</b><span>Giờ thực (RTC DS3231)</span></div>
         <div class="stat"><b id="hwServo">—</b><span>Cửa sổ giải cứu (Servo)</span></div>
-        <div class="stat"><b id="hwMusic">—</b><span>Nhạc trấn an (DFPlayer)</span></div>
+        <div class="stat"><b id="hwMusic">—</b><span>Nhạc ngoài (DFPlayer — tùy chọn)</span></div>
       </div>
       <p class="note" id="hwNote">Cắm mạch ESP32 vào cổng USB rồi bấm "Nối mạch" trong phần Tiện ích. Các ô cảm biến chưa có phần cứng sẽ hiển thị "—".</p>
     </div>
@@ -475,7 +528,7 @@ input[type=range]{accent-color:var(--cyan)}
         <div class="checks" style="margin-top:6px">
           <label><input type="checkbox" id="cSpkSleep" checked> 🔊 Phát còi/loa trên mạch khi cảnh báo BUỒN NGỦ (tài xế tự chọn)</label>
         </div>
-        <p class="note" style="margin-top:4px">Khi TẮT: cảnh báo buồn ngủ chỉ bằng giọng nói trên máy tính + Telegram, mạch không hú còi. Cảnh báo trẻ em/cháy đã không dùng loa theo cài đặt của bạn.</p>
+        <p class="note" style="margin-top:4px">Khi TẮT: cảnh báo buồn ngủ chỉ bằng giọng nói trên máy tính + Telegram, mạch không hú còi. Cảnh báo trẻ em KHÔNG dùng còi trên mạch (theo thiết kế); cảnh báo cháy LUÔN kêu còi để đảm bảo an toàn.</p>
         <p class="note" id="lightNote" style="margin-top:4px">Chế độ nhẹ: AI phân tích 10 lần/giây thay vì 60 — vẫn phát hiện chuẩn, nhưng máy không quá tải, không bị đen, bền pin hơn.</p>
         <p class="note" id="voiceInfo">Đang kiểm tra giọng tiếng Việt…</p>
         <label><input type="checkbox" id="cVoiceAny" style="vertical-align:middle"> Cho đọc cả khi máy chưa có giọng Việt (nghe sẽ không chuẩn)</label>
@@ -562,7 +615,7 @@ const video = $("video"), ov = $("overlay"), octx = ov.getContext("2d");
 const gaugeC = $("gauge");
 
 // ---------- cài đặt (lưu trên máy) ----------
-const DEF = { eyeSec:2, yawnSec:1.2, headSec:3, voice:true, voiceAny:false, sound:true, lightMode:true, tgToken:"", tgChat:"", calOpen:0, calClosed:0, child:true, childMin:5, beltMode:"sim", kinPhone:"", eyeSens:"chuan", profile:"", gpsLat:0, gpsLon:0, spkSleep:true, musicAuto:true, driveMusicName:"" };
+const DEF = { eyeSec:2, yawnSec:1.2, headSec:3, voice:true, voiceAny:false, sound:true, lightMode:true, tgToken:"", tgChat:"", calOpen:0, calClosed:0, child:true, childMin:5, beltMode:"sim", kinPhone:"", eyeSens:"chuan", profile:"", gpsLat:0, gpsLon:0, spkSleep:true, musicAuto:true, driveMusicName:"", parkAutoSec:30, parkResSec:20, parkPir:true, parkReturn:true };
 let cfg;
 try { cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem("dg_cfg") || "{}")); }
 catch(e){ cfg = Object.assign({}, DEF); }
@@ -588,7 +641,7 @@ function renderBioChips(){
   if(!p){ box.innerHTML='<span class="bio-chip">Chưa có dữ liệu — hãy chạy Hiệu chuẩn để xây dựng chữ ký sinh học</span>'; return; }
   const stable=(p.stable!==undefined)?p.stable:null;
   const parts=[
-    "Người dùng: <b>"+cfg.profile+"</b>",
+    "Người dùng: <b>"+escHtml(cfg.profile||"")+"</b>",
     "EAR nền: "+(p.earBase?p.earBase.toFixed(3):"—"),
     "EAR nhắm: "+(p.earClosed?p.earClosed.toFixed(3):"—"),
     "Nhịp chớp: "+(p.blinkRate?p.blinkRate.toFixed(1)+"/phút":"—"),
@@ -665,6 +718,7 @@ const S = {
   beltOn:false, beltSimClicks:0,
   paxPresent:false, paxSince:0, paxSeenAt:0, paxAlerted:false, passengers:0, childFeature:false, lastSeen:null,
   parkMode:false, parkSince:0, parkAlerted:false,
+  parkAuto:false, parkAutoAbsence:0, parkAutoFired:false,
   calCollect:null, events:[]
 };
 
@@ -804,12 +858,7 @@ function zaloNotify(text){
   const msg="ĐÃ CÓ CẢNH BÁO — bấm nút GỬI ZALO màu xanh ở giữa màn hình để gửi thông báo tới "+cfg.kinPhone;
   toast(msg);
 }
-function openZalo(){
-  const z=S.pendingZalo; if(!z) return;
-  const url="zalo://send?phone="+encodeURIComponent(z.phone)+"&msg="+encodeURIComponent(z.text);
-  window.location.href=url;
-  S.pendingZalo=null;
-}
+// openZalo() định nghĩa 1 lần duy nhất (ở phần toast bên dưới) — bản cũ đã xóa
 
 // ---------- ĐỘT PHÁ: QUAY VIDEO THẬT "VÀI GIÂY CUỐI" GỬI KÈM CẢNH BÁO ----------
 /* MediaRecorder quay liên tục từ camera, chia khúc 1 giây (timeslice) và giữ
@@ -834,10 +883,9 @@ function startRecorder(stream){
       if(e.data&&e.data.size>0){
         recChunks.push(e.data);
         recChunkTimes.push(Date.now());
-        // LƯU Ý QUAN TRỌNG: KHÔNG shift() khúc đầu — khúc đầu tiên chứa HEADER
-        // định dạng (moov/sftyp) — xóa mất là mọi clip cắt ra đều hỏng không mở được!
-        // Giữ tối đa ~15 giây (CLIP_SEC+7): đủ dùng mà header luôn còn.
-        while(recChunkTimes.length>15){
+        // KHÔNG cắt mảng chunk cũ — khúc đầu chứa HEADER định dạng. Giữ tối đa ~90 khúc (1.5 phút)
+        // đủ bộ nhớ; khi cảnh báo sẽ dùng MediaRecorder MỚI quay sạch để bảo đảm file mở được.
+        while(recChunkTimes.length>90){
           recChunks.shift(); recChunkTimes.shift();
         }
       }
@@ -847,18 +895,37 @@ function startRecorder(stream){
   }catch(e){ recSupported=false; }
 }
 function stopRecorder(){ try{ if(mediaRec&&mediaRec.state!=="inactive") mediaRec.stop(); }catch(e){} }
-/* Cắt đoạn video CLIP_SEC giây gần nhất (kết thúc tại thời điểm gọi)
-   QUAN TRỌNG: luôn giữ khúc đầu (index 0) chứa header định dạng — nếu không,
-   clip cắt ra sẽ không mở được. Lấy từ index 1 nếu header ở khúc 0. */
+/* Cắt đoạn video CLIP_SEC giây gần nhất — giữ KHÚC ĐẦU (index 0) chứa header.
+   Nếu đã chạy <15 giây (chưa cắt khúc nào) → dùng toàn bộ từ index 0. */
 function makeClipBlob(){
   if(!recSupported||!recChunks.length) return null;
   const cut=Date.now()-CLIP_SEC*1000;
-  let i=1; // bỏ khúc 0 (header cũ) — bắt đầu từ khúc chứa dữ liệu còn "sạch"
-  while(i<recChunkTimes.length-1 && recChunkTimes[i]<cut) i++;
+  let i=0;
+  while(i<recChunkTimes.length-1 && recChunkTimes[i]<cut && recChunkTimes.length-i>2) i++;
   const blobs=recChunks.slice(i);
   if(!blobs.length) return null;
   const isMp4=recMime.indexOf("mp4")>=0;
   return new Blob(blobs,{type:isMp4?"video/mp4":"video/webm"});
+}
+/* QUAY SẠCH 6 GIÂY bằng MediaRecorder MỚI — bảo đảm header đầy đủ, file luôn mở được.
+   Trả về Promise<Blob> sau 6 giây, hoặc null nếu máy không hỗ trợ. */
+function freshRecord(sec){
+  return new Promise(res=>{
+    try{
+      if(!video.srcObject||!window.MediaRecorder){ res(null); return; }
+      const mime=pickMime(); if(!mime){ res(null); return; }
+      const r=new MediaRecorder(video.srcObject,{mimeType:mime, videoBitsPerSecond:400000});
+      const chunks=[];
+      r.ondataavailable=e=>{ if(e.data&&e.data.size>0) chunks.push(e.data); };
+      r.onstop=()=>{
+        try{ URL.revokeObjectURL(""); }catch(e){}
+        res(new Blob(chunks,{type:mime.indexOf("mp4")>=0?"video/mp4":"video/webm"}));
+      };
+      r.onerror=()=>res(null);
+      r.start(1000);
+      setTimeout(()=>{ try{ if(r.state!=="inactive") r.stop(); }catch(e){ res(null); } }, (sec||6)*1000);
+    }catch(e){ res(null); }
+  });
 }
 function clipExt(){ return recMime.indexOf("mp4")>=0?"mp4":"webm"; }
 function clipTimelineText(){
@@ -873,34 +940,34 @@ function clipTimelineText(){
   }
   return "";
 }
-/* Gửi cảnh báo ĐẦY ĐỦ: video 8 giây + ảnh chụp + vị trí GPS.
+/* Gửi cảnh báo ĐẦY ĐỦ: video 6 giây quay sạch ngay lúc cảnh báo + ảnh chụp + GPS.
    Trả về true nếu gửi được ít nhất 1 thứ. */
 async function tgSendClip(text){
   const gps=gpsLinkText();
   let sent=false;
-  // 1) VIDEO 8 giây (nếu máy hỗ trợ ghi)
-  const clip=makeClipBlob();
-  if(cfg.tgToken && cfg.tgChat && clip){
-    try{
-      const fd=new FormData();
-      fd.append("chat_id",cfg.tgChat);
-      fd.append("caption",text+gps);
-      fd.append("video",clip,"canh-bao."+clipExt());
-      const resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendVideo",{method:"POST",body:fd});
-      const j=await resp.json().catch(()=>null);
-      if(j&&j.ok) sent=true;
-    }catch(e){}
-  }
-  // 2) ẢNH CHỤP (luôn gửi — kể cả khi video đã gửi được, để người thân thấy ngay không cần mở video)
+  // 1) ẢNH CHỤP NGAY (từ vòng đệm — trước sự cố) — gửi trước để người thân thấy nhanh nhất
   const img=snapshotBig();
   if(cfg.tgToken && cfg.tgChat && img){
     try{
       const blob=await (await fetch(img)).blob();
       const fd=new FormData();
       fd.append("chat_id",cfg.tgChat);
-      fd.append("caption",(sent?"📸 Ảnh chụp lúc cảnh báo — ":"")+text+gps);
+      fd.append("caption",text+gps);
       fd.append("photo",blob,"canh-bao.jpg");
       const resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendPhoto",{method:"POST",body:fd});
+      const j=await resp.json().catch(()=>null);
+      if(j&&j.ok) sent=true;
+    }catch(e){}
+  }
+  // 2) VIDEO 6 GIÂY QUAY SẠCH (MediaRecorder mới — header đầy đủ, luôn mở được)
+  const clip=await freshRecord(6);
+  if(cfg.tgToken && cfg.tgChat && clip){
+    try{
+      const fd=new FormData();
+      fd.append("chat_id",cfg.tgChat);
+      fd.append("caption","🎬 Video 6 giây sau cảnh báo — "+text+gps);
+      fd.append("video",clip,"canh-bao."+clipExt());
+      const resp=await fetch("https://api.telegram.org/bot"+cfg.tgToken+"/sendVideo",{method:"POST",body:fd});
       const j=await resp.json().catch(()=>null);
       if(j&&j.ok) sent=true;
     }catch(e){}
@@ -979,7 +1046,7 @@ function identifyFace(lm){
 }
 
 // ---------- ESP32 (Web Serial): điều khiển + ĐỌC cảm biến 2 chiều ----------
-let serialPort=null, serialWriter=null, serialReader=null, serialBuf="";
+let serialPort=null, serialWriter=null, serialReader=null, serialBuf="", serialReadableClosed=null;
 let hwConnected=false, hwLastData=0;
 
 function hwUI(connected){
@@ -1012,6 +1079,7 @@ async function serialConnect(){
 async function serialDisconnect(){
   try{
     try{ if(serialReader){ await serialReader.cancel(); serialReader.releaseLock(); } }catch(e){}
+    try{ if(serialReadableClosed){ await serialReadableClosed.catch(()=>{}); } }catch(e){} // chờ pipe kết thúc
     try{ if(serialWriter){ serialWriter.releaseLock(); } }catch(e){}
     try{ if(serialPort){ await serialPort.close(); } }catch(e){}
   }catch(e){}
@@ -1021,13 +1089,14 @@ async function serialDisconnect(){
 }
 async function readSerialLoop(){
   const dec=new TextDecoderStream();
-  serialPort.readable.pipeTo(dec.writable).catch(()=>{});
+  serialReadableClosed=serialPort.readable.pipeTo(dec.writable).catch(()=>{}); // giữ promise để disconnect chờ
   serialReader=dec.readable.getReader();
   try{
     while(true){
       const {value,done}=await serialReader.read();
       if(done) break;
       serialBuf+=value;
+      if(serialBuf.length>8192) serialBuf=serialBuf.slice(-2048); // chống tràn bộ đệm
       let idx;
       while((idx=serialBuf.indexOf("\n"))>=0){
         const line=serialBuf.slice(0,idx).trim();
@@ -1039,20 +1108,26 @@ async function readSerialLoop(){
   if(hwConnected){ hwUI(false); toast("Mạch đã ngắt kết nối."); }
 }
 function parseHwLine(line){
-  hwLastData=Date.now();
+  let d=null;
   try{
-    const d=JSON.parse(line);
+    d=JSON.parse(line);
+    hwLastData=Date.now(); // CHỈ cập nhật sau khi parse JSON hợp lệ — log debug không đánh lừa
+  }catch(e){ return; } // dòng không phải JSON (log debug) → bỏ qua, không cập nhật heartbeat
     if(typeof d.temp==="number"){
       $("hwTemp").textContent=d.temp.toFixed(1)+"°C";
       $("hwTemp").style.color=d.temp>=45?"#FF4D4D":d.temp>=38?"#FFB300":"#2FD68C";
       S.cabinTemp=d.temp;
       if(d.temp>=50&&!S.tempAlerted&&(!S.tempSil||Date.now()>S.tempSil)){
         S.tempAlerted=true;
-        // nhiệt độ nguy hiểm: KHÔNG hú còi mạch (theo yêu cầu), chỉ beep nhẹ máy tính
+        // nhiệt độ nguy hiểm: tiêu đề RIÊNG "CẢNH BÁO NHIỆT ĐỘ CAO" (không gán CẢNH BÁO TRẺ EM)
         beep(800,0.2,0.06);
-        childAlarm("NHIỆT ĐỘ TRONG XE ĐÃ "+d.temp.toFixed(0)+"°C — NGUY HIỂM! Tôi sẽ tiếp tục cảnh báo và thông báo cho người thân — cần mở cửa/điều hòa và kiểm tra người trong xe ngay!");
+        tempHighAlarm("NHIỆT ĐỘ TRONG XE ĐÃ "+d.temp.toFixed(0)+"°C — NGUY HIỂM! Tôi sẽ tiếp tục cảnh báo và thông báo cho người thân — cần mở cửa/điều hòa và kiểm tra người trong xe ngay!");
       }
       if(d.temp<45) S.tempAlerted=false;
+    }
+    if(d.temp===undefined&&!S.dhtReady){
+      $("hwTemp").textContent="…"; // DHT11 chưa đọc xong lần đầu
+      $("hwHumi").textContent="…";
     }
     if(typeof d.humi==="number"){
       $("hwHumi").textContent=d.humi.toFixed(0)+"%";
@@ -1240,17 +1315,15 @@ function rescueStartAll(reason){
   $("rtIdle").textContent="Timeline đang chạy — bước hiện tích vàng là ĐANG THỰC HIỆN, tích xanh chỉ hiện khi mạch XÁC NHẬN thật.";
   const hwOn=hwConnected;
   rtSet("rt1","done"); // phát hiện — chắc chắn đã xảy ra
-  // còi: chỉ khi tài xế bật tùy chọn "phát loa khi buồn ngủ" (đối với giải cứu trẻ: mặc định không còi)
-  if(hwOn && cfg.spkSleep===true){ rtSet("rt2","active"); rtRequireHw("buzzer","rt2","còi hú"); hwSend("ALARM\n"); }
-  else { rtSet("rt2","waiting"); rescueCmdSent.buzzer="nograded"; }
+  // GIẢI CỨU TRẺ EM = KHÔNG CÒI (trái quy tắc nếu gửi ALARM) — rt2 gán trạng thái xám "đã tắt theo cài đặt"
+  rtSet("rt2","waiting"); rescueCmdSent.buzzer="nograded";
+  // firmware không gửi trường "buzzer" trong JSON — không dùng rtRequireHw cho còi (tránh báo lỗi giả)
   if(hwOn){ rtSet("rt3","active"); rtRequireHw("fan","rt3","quạt thông gió"); hwSend("FAN ON\n"); }
   else { rtSet("rt3","waiting"); rescueCmdSent.fan="nograded"; }
   if(hwOn && !rescueCmdSent.servoSentOnce){ rtSet("rt4","active"); rtRequireHw("servo","rt4","cửa sổ (servo)"); hwSend("RESCUE\n"); rescueCmdSent.servoSentOnce=true; }
   else { rtSet("rt4","waiting"); rescueCmdSent.servo="nograded"; }
   // ĐÃ BỎ NHẠC TRẤN AN — chỉ quạt + cửa sổ + thông báo (v17)
   rtSet("rt5","done");
-  $("playMusicBtn").style.display="none";
-  $("stopMusicBtn").style.display="none";
   rtSet("rt6","active");
   const msg="🚨 GIẢI CỨU KHẨN CẤP — PHÁT HIỆN TRẺ/NGƯỜI BỊ BỎ QUÊN TRÊN XE! "+reason+" "+clipTimelineText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN");
   tgSendClip(msg).then(ok=>{
@@ -1281,66 +1354,146 @@ function rescueStop(){
   $("rtIdle").style.display="block";
   $("rtIdle").textContent="Timeline hiển thị khi chế độ đỗ xe phát hiện còn người trong xe. Chuỗi hành động tự động chạy — mỗi bước tích xanh khi hoàn thành.";
   ["rt1","rt2","rt3","rt4","rt5","rt6","rt7"].forEach(id=>rtSet(id,null));
-  if($("playMusicBtn")) $("playMusicBtn").style.display="none";
-  if($("stopMusicBtn")) $("stopMusicBtn").style.display="none";
+  updateMusicUI(); // nút nhạc Phát/Dừng theo trạng thái thư viện — không ẩn vĩnh viễn
 }
-/* ===== NHẠC CHỐNG BUỒN NGỦ CHO TÀI XẾ (thay cho nhạc trấn an) =====
-   - Tài xế chọn file nhạc (remix/bolero/không lời...) từ máy — lưu cấu hình
-   - Phát TRÊN LOA MÁY TÍNH khi tài xế bấm, hoặc TỰ ĐỘNG khi buồn ngủ (tùy chọn)
-   - Không liên quan gì đến cảnh báo trẻ em (đã bỏ nhạc trấn an) */
-let driveAudio=null;
-function selectDriveMusic(){
-  const inp=document.createElement("input");
-  inp.type="file"; inp.accept="audio/*";
-  inp.onchange=()=>{
-    const f=inp.files[0]; if(!f) return;
-    cfg.driveMusicName=f.name;
+/* ===== THƯ VIỆN NHẠC CHỐNG BUỒN NGỦ — IndexedDB (lưu vĩnh viễn) =====
+   Nhiều bài MP3/WAV/M4A/OGG, tồn tại qua F5 / mở lại trình duyệt.
+   Điều khiển đầy đủ: Trước/Sau, Phát/Dừng, âm lượng, lặp 1/lần lượt/ngẫu nhiên,
+   chọn bài mặc định tự phát khi cảnh báo buồn ngủ. KHÔNG dùng cho trẻ em. */
+let musicDB=null, musicList_=[], musicIdx=-1, musicCur=null;
+function musicOpenDB(){
+  return new Promise(res=>{
     try{
-      if(window.__driveMusicURL){ try{ URL.revokeObjectURL(window.__driveMusicURL); }catch(e){} }
-      if(driveAudio){ driveAudio.pause(); driveAudio=null; }
-      // Lưu tạm bằng objectURL (phiên này) — bản lưu dài hạn dùng localStorage tên file
-      window.__driveMusicURL=URL.createObjectURL(f);
-      saveCfg();
-      updateMusicUI();
-      toast("Đã chọn nhạc: "+f.name+" — phát khi bạn bấm hoặc khi buồn ngủ.");
-    }catch(e){ toast("Không đọc được file nhạc này."); }
+      const rq=indexedDB.open("lp_music",1);
+      rq.onupgradeneeded=()=>{ rq.result.createObjectStore("songs",{keyPath:"id"}); };
+      rq.onsuccess=()=>res(rq.result);
+      rq.onerror=()=>res(null);
+    }catch(e){ res(null); }
+  });
+}
+function musicTx(mode){ return musicDB&&musicDB.transaction("songs",mode).objectStore("songs"); }
+async function musicLoad(){
+  musicDB=await musicOpenDB();
+  if(!musicDB){ $("musicInfo").textContent="Trình duyệt không hỗ trợ IndexedDB — thư viện chỉ dùng trong phiên này."; return; }
+  const st=musicTx("readonly");
+  const all=await new Promise(res=>{ const rq=st.getAll(); rq.onsuccess=()=>res(rq.result||[]); rq.onerror=()=>res([]); });
+  musicList_=all;
+  renderMusicList();
+  updateMusicUI(); // hiện lại nút Phát/Trước/Sau sau khi tải trang — không bị display:none
+  updateMusicUI(); // các nút ▶/⏮/⏭ hiển thị ngay khi mở trang
+}
+async function musicAdd(){
+  const inp=document.createElement("input");
+  inp.type="file"; inp.accept="audio/*"; inp.multiple=true;
+  inp.onchange=async ()=>{
+    if(!inp.files.length) return;
+    let totalBytes=0; musicList_.forEach(s=>totalBytes+=s.size||0);
+    for(const f of inp.files){
+      try{
+        totalBytes+=f.size;
+        if(totalBytes>400*1024*1024){ toast("Bộ nhớ nhạc đã gần đầy — bỏ qua '"+f.name+"'."); continue; }
+        const buf=await f.arrayBuffer();
+        await new Promise((res,rej)=>{
+          const rq=musicTx("readwrite").put({id:"m"+Date.now()+"_"+Math.random().toString(36).slice(2,7),name:f.name,size:f.size,type:f.type,blob:buf,added:Date.now()});
+          rq.onsuccess=res; rq.onerror=rej;
+        });
+      }catch(e){ toast("Không đọc được '"+f.name+"'."); }
+    }
+    await musicLoad();
+    toast("Đã thêm "+inp.files.length+" bài vào thư viện nhạc.");
   };
   inp.click();
 }
-function playDriveMusic(){
-  const url=window.__driveMusicURL;
-  if(!url){
-    // KHÔNG tự bung hộp chọn file giữa màn hình khi đang lái (đã sửa) — chỉ nhắc khẽ
-    toast("Chưa chọn nhạc — bấm 'Chọn nhạc' trong panel Nhạc để tải bài lên khi xe đã đỗ an toàn.");
+async function musicDelete(id){
+  await new Promise(res=>{ const rq=musicTx("readwrite").delete(id); rq.onsuccess=res; rq.onerror=res; });
+  if(musicIdx>=0&&musicList_[musicIdx]&&musicList_[musicIdx].id===id) musicStop();
+  await musicLoad();
+}
+async function musicClear(){
+  if(!confirm("Xóa TẤT CẢ bài nhạc trong thư viện?")) return;
+  await new Promise(res=>{ const rq=musicTx("readwrite").clear(); rq.onsuccess=res; rq.onerror=res; });
+  musicStop(); await musicLoad();
+}
+function renderMusicList(){
+  const box=$("musicList");
+  if(!musicList_.length){
+    box.innerHTML="<div class='small' style='margin:0'>Chưa có bài nào — bấm \"Thêm bài vào thư viện\" (MP3/WAV/M4A/OGG). Danh sách lưu bằng IndexedDB — không mất khi F5.</div>";
+    $("musicInfo").textContent="Chưa có bài nào trong thư viện.";
     return;
   }
-  try{
-    if(!driveAudio) driveAudio=new Audio(url);
-    driveAudio.loop=true;
-    const p=driveAudio.play();
-    if(p&&p.catch) p.catch(err=>{ console.warn("[Music] play lỗi:", err); });
-    updateMusicUI();
-  }catch(e){ console.warn("[Music] exception:", e); }
+  let totalBytes=0; musicList_.forEach(s=>totalBytes+=s.size||0);
+  const fmtKB=b=>(b/1024/1024).toFixed(1)+" MB";
+  box.innerHTML=musicList_.map((s,i)=>
+    "<div style='display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:rgba(7,17,31,.55)'>"+
+    "<button class='ghost' data-play='"+i+"' style='padding:5px 10px;font-size:12px;white-space:nowrap'>"+(musicIdx===i?"🔊":"▶")+"</button>"+
+    "<div style='flex:1;min-width:0'><div style='font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>"+escHtml(s.name)+"</div>"+
+    "<div style='font-size:12px;color:var(--mut)'>"+fmtKB(s.size)+"</div></div>"+
+    (cfg.musicDefault===s.id?"<span class='badge g' style='white-space:nowrap'>mặc định</span>":"<button class='ghost' data-def='"+s.id+"' style='padding:5px 10px;font-size:12px' title='Đặt làm bài tự phát khi cảnh báo'>⭐</button>")+
+    "<button class='ghost' data-del='"+s.id+"' style='padding:5px 10px;font-size:12px'>🗑</button>"+
+    "</div>").join("")+
+    "<div class='small' style='margin:4px 0 0'>Tổng: "+fmtKB(totalBytes)+" · "+musicList_.length+" bài <button class='ghost' id='clearMusicBtn' style='padding:4px 10px;font-size:12px;margin-left:8px'>Xóa tất cả</button></div>";
+  box.querySelectorAll("[data-play]").forEach(b=>b.addEventListener("click",()=>{ musicPlayIdx(parseInt(b.dataset.play)); renderMusicList(); }));
+  box.querySelectorAll("[data-def]").forEach(b=>b.addEventListener("click",()=>{ cfg.musicDefault=b.dataset.def; saveCfg(); renderMusicList(); toast("Đã đặt bài mặc định — tự phát khi cảnh báo buồn ngủ."); }));
+  box.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>musicDelete(b.dataset.del)));
+  const clr=box.querySelector("#clearMusicBtn"); if(clr) clr.addEventListener("click",musicClear);
+  updateMusicUI(); // đồng bộ trạng thái nút Phát/Dừng với bài đang phát
 }
-function stopDriveMusic(){
-  if(driveAudio){ try{ driveAudio.pause(); driveAudio.currentTime=0; }catch(e){} }
-  updateMusicUI();
+function musicNextIdx(){
+  if(!musicList_.length) return -1;
+  const mode=$("musicMode").value;
+  if(mode==="rand") return Math.floor(Math.random()*musicList_.length);
+  return (musicIdx+1)%musicList_.length;
+}
+function musicPrevIdx(){ return musicIdx<=0?musicList_.length-1:musicIdx-1; }
+async function musicPlayIdx(i){
+  if(!musicList_[i]) return;
+  musicIdx=i;
+  const s=musicList_[i];
+  try{
+    if(musicCur){ musicCur.pause(); try{ URL.revokeObjectURL(musicCur.src); }catch(e){} }
+    const url=URL.createObjectURL(new Blob([s.blob],{type:s.type||"audio/mpeg"}));
+    musicCur=new Audio(url);
+    musicCur.loop=($("musicMode").value==="loop1");
+    musicCur.volume=parseInt($("musicVol").value)/100;
+    const p=musicCur.play();
+    if(p&&p.catch) p.catch(err=>{ console.warn("[Music]",err); });
+    musicCur.onended=()=>{ if($("musicMode").value!=="loop1") musicPlayIdx(musicNextIdx()); };
+    renderMusicList(); // biểu tượng 🔊 nhảy theo bài đang phát
+    updateMusicUI();
+  }catch(e){ toast("Không phát được bài này."); }
+}
+function musicStop(){
+  if(musicCur){ try{ musicCur.pause(); musicCur.currentTime=0; }catch(e){} }
+  musicIdx=-1; renderMusicList(); updateMusicUI();
 }
 function updateMusicUI(){
-  const lbl=$("musicLbl");
-  if(lbl) lbl.textContent=cfg.driveMusicName?("Nhạc: "+cfg.driveMusicName):"Chưa chọn nhạc — bấm 'Chọn nhạc' để tải bài lên";
-  const on=driveAudio&&!driveAudio.paused;
+  const on=!!(musicCur&&!musicCur.paused);
+  const hasList=musicList_.length>0;
   $("playMusicBtn").style.display=on?"none":"block";
   $("stopMusicBtn").style.display=on?"block":"none";
+  $("prevMusicBtn").style.display=hasList?"block":"none";
+  $("nextMusicBtn").style.display=hasList?"block":"none";
+  // Dùng textContent thuần — KHÔNG escHtml (textContent không parse HTML, escHtml làm hiện &amp;)
+  $("musicInfo").textContent=hasList?(on?("Đang phát: "+(musicList_[musicIdx]?musicList_[musicIdx].name:"…")):("Thư viện: "+musicList_.length+" bài — bấm ▶ để phát")):"Chưa có bài nào trong thư viện.";
 }
-$("selectMusicBtn").addEventListener("click",selectDriveMusic);
-$("playMusicBtn").addEventListener("click",()=>{ playDriveMusic(); });
-$("stopMusicBtn").addEventListener("click",()=>{ stopDriveMusic(); });
+$("addMusicBtn").addEventListener("click",musicAdd);
+$("playMusicBtn").addEventListener("click",()=>{ if(musicIdx<0){ if(musicList_.length) musicPlayIdx(0); } else musicPlayIdx(musicIdx); });
+$("stopMusicBtn").addEventListener("click",musicStop);
+$("prevMusicBtn").addEventListener("click",()=>musicPlayIdx(musicPrevIdx()));
+$("nextMusicBtn").addEventListener("click",()=>musicPlayIdx(musicNextIdx()));
+$("musicVol").addEventListener("input",e=>{ $("musicVolLbl").textContent=e.target.value+"%"; if(musicCur) musicCur.volume=parseInt(e.target.value)/100; });
+$("musicMode").addEventListener("change",()=>{ if(musicCur&&musicIdx>=0) musicCur.loop=($("musicMode").value==="loop1"); });
 $("cMusicAuto").checked=cfg.musicAuto!==false;
 $("cMusicAuto").addEventListener("change",e=>{ cfg.musicAuto=e.target.checked; saveCfg(); });
-/* Tự phát nhạc khi cảnh báo buồn ngủ (nếu tài xế bật tùy chọn) */
+musicLoad();
+/* Tự phát bài mặc định khi cảnh báo buồn ngủ (nếu tài xế bật tùy chọn) */
 function autoMusicOnDanger(){
-  if(cfg.musicAuto!==false && cfg.driveMusicName && (!driveAudio||driveAudio.paused)) playDriveMusic();
+  if(cfg.musicAuto===false) return;
+  if(musicCur&&!musicCur.paused) return; // đang phát rồi
+  if(!musicList_.length) return;
+  let idx=musicList_.findIndex(s=>s.id===cfg.musicDefault);
+  if(idx<0) idx=0;
+  musicPlayIdx(idx);
 }
 
 // ============================================================
@@ -1604,6 +1757,11 @@ function mouthSkew(lm){
   const dl=dist(nose,left), dr=dist(nose,right);
   return Math.abs(dl-dr)/Math.max((dl+dr)/2,0.0001);
 }
+/* Chớp mắt nhanh: dùng EAR tức thời so với trung vị — nhắm < ngưỡng mềm */
+function closedBlinkDetect(m){
+  const ref=(S.medEar||m.earAvg||0.28);
+  return m.earAvg<ref*0.72;
+}
 
 // ---------- HIỆU CHUẨN = XÂY CHỮ KÝ SINH HỌC ----------
 $("calibBtn").addEventListener("click", async ()=>{
@@ -1618,17 +1776,17 @@ $("calibBtn").addEventListener("click", async ()=>{
     // ---- BƯỚC 1: MỞ MẮT — chỉ thu mẫu mở ----
     title.textContent="Bước 1/3"; desc.textContent="Nhìn thẳng vào camera, MỞ mắt tự nhiên.";
     await count(3);
-    let a=[]; S.calCollect=a; S.bioCollect={ear:[],mar:[],tilt:[]}; S.calPhase="open"; desc.textContent="Đang đo…"; await sleep(2500); S.calCollect=null;
+    let a=[]; S.calCollect=a; S.bioCollect={ear:[],mar:[],tilt:[]}; S.calPhase="open"; S.blinkCount=0; desc.textContent="Đang đo…"; await sleep(2500); S.calCollect=null;
     const open=a.reduce((s,v)=>s+v,0)/Math.max(a.length,1);
     // ---- BƯỚC 2: NHẮM MẮT — thu mẫu nhắm RIÊNG (không trộn với Bước 1) ----
     title.textContent="Bước 2/3"; desc.textContent="Bây giờ NHẮM mắt nhẹ nhàng.";
     await count(3);
     let b=[]; S.calCollect=b; S.calPhase="closed"; desc.textContent="Đang đo…"; await sleep(2000); S.calCollect=null;
     const closed=b.reduce((s,v)=>s+v,0)/Math.max(b.length,1);
-    // ---- BƯỚC 3: TƯ THẾ CHUẨN ----
+    // ---- BƯỚC 3: TƯ THẾ CHUẨN — đủ 5 giây thật, chỉ thu tilt ----
     title.textContent="Bước 3/3"; desc.textContent="Nhìn thẳng tự nhiên thêm 5 giây để đo tư thế chuẩn…";
     await count(3);
-    await sleep(2500);
+    S.calPhase="posture"; S.bioCollect.tilt=[]; desc.textContent="Đang đo tư thế…"; await sleep(5000); S.calPhase=null;
     // tổng hợp chữ ký sinh học
     const bio=S.bioCollect||{ear:[],mar:[],tilt:[]};
     const avg=arr=>arr.length?arr.reduce((s,v)=>s+v,0)/arr.length:0;
@@ -1655,7 +1813,7 @@ $("calibBtn").addEventListener("click", async ()=>{
         ps[cfg.profile]={
           earBase:+earBase.toFixed(4),
           earClosed:+closed.toFixed(4),
-          blinkRate:+(S.blinkCount/0.5).toFixed(1), // xấp xỉ /phút trong ~30s đo
+          blinkRate:+(S.blinkCount/(20/60)).toFixed(1), // chớp/phút: đếm trong ~20 giây hiệu chuẩn ×3
           marBase:+marBase.toFixed(3),
           tiltBase:tiltBase!=null?+tiltBase.toFixed(1):null,
           stable:stableScore,
@@ -1717,17 +1875,66 @@ function extendedWatch(res, now){
   }
 
   // HỢP NHẤT 2 KÊNH PHÁT HIỆN NGƯỜI: camera AI (n>0) HOẶC PIR mạch (tín hiệu còn mới <6s)
-  const hwFresh=S.hwPir && hwConnected && hwLastData && (now-hwLastData<6000);
+  const hwFresh=(cfg.parkPir!==false) && S.hwPir && hwConnected && hwLastData && (now-hwLastData<6000);
   const hasOccupant=(n>0)||hwFresh;
-  if(S.parkMode&&!S.parkAlerted&&hasOccupant&&(now-S.parkSince)>=20000){
+
+  // ---- ĐỖ XE TỰ ĐỘNG (kép với thủ công) ----
+  // Đếm vắng mặt khi camera giám sát bình thường (không hiệu chuẩn/tạm dừng/phục hồi)
+  const canCount= S.running && S.started && !S.calibrating && !S.recovering && !S.userPaused && !S.demo;
+  const driverSeen=n>0 && !S.childFeature; // có mặt, không phải chỉ trẻ
+  if(cfg.parkAuto && canCount && !S.parkMode){
+    if(!driverSeen){
+      if(!S.parkAutoAbsence) S.parkAutoAbsence=now;
+      const absenceSec=(now-S.parkAutoAbsence)/1000;
+      const need=cfg.parkAutoSec||30;
+      if(absenceSec>=need && !S.parkAutoFired){
+        S.parkAutoFired=true;
+        // tự bật chế độ đỗ (không đè nếu đã bật thủ công)
+        S.parkMode=true; S.parkSince=now; S.parkAlerted=false;
+        $("parkBtn").classList.add("danger-on");
+        $("parkBtn").textContent="ĐANG ĐỖ XE (Tự động) — bấm để tắt";
+        speak("Tôi không thấy tài xế nữa. Đã tự bật chế độ đỗ xe.");
+        hwSend("PARK ON\n");
+        addLog("Đỗ xe tự động","Tài xế vắng mặt "+Math.round(absenceSec)+"s → tự bật chế độ đỗ", null);
+      }
+    } else S.parkAutoAbsence=0;
+  } else S.parkAutoAbsence=0;
+  // tự thoát đỗ khi chủ xe quay lại: mặt ổn định 5 giây — CHỈ khi đỗ do TỰ ĐỘNG kích hoạt
+  if(S.parkMode && S.parkAutoFired && cfg.parkReturn!==false && driverSeen && n>0){
+    if(!S.parkReturnSince) S.parkReturnSince=now;
+    if((now-S.parkReturnSince)>=5000){
+      S.parkMode=false; S.parkAlerted=false; S.parkReturnSince=0; S.parkAutoFired=false;
+      $("parkBtn").classList.remove("danger-on");
+      $("parkBtn").textContent="Chế độ đỗ xe — tôi đã rời xe";
+      speak("Chào mừng chủ xe đã quay lại! Tôi đã tắt chế độ đỗ xe.");
+      hwSend("PARK OFF\n"); rescueStop();
+      addLog("Đỗ xe tự động","Chủ xe quay lại (mặt ổn định 5s) → tự tắt chế độ đỗ", null);
+    }
+  } else if(!driverSeen||n===0) S.parkReturnSince=0;
+  // đồng hồ đếm vắng mặt hiển thị
+  if(S.parkMode){
+    $("parkTimer").textContent="ĐANG ĐỖ";
+    $("parkTimer").style.color="var(--green)";
+  } else if(cfg.parkAuto && canCount && S.parkAutoAbsence){
+    const s2=Math.floor((now-S.parkAutoAbsence)/1000);
+    const mm2=String(Math.floor(s2/60)).padStart(2,"0"), ss2=String(s2%60).padStart(2,"0");
+    $("parkTimer").textContent=mm2+":"+ss2;
+    $("parkTimer").style.color=s2>=(cfg.parkAutoSec||30)?"var(--red)":"var(--purple)";
+  } else {
+    $("parkTimer").textContent="--:--";
+    $("parkTimer").style.color="var(--purple)";
+  }
+
+  if(S.parkMode&&!S.parkAlerted&&hasOccupant&&((S.parkSince&&(now-S.parkSince))>=((cfg.parkResSec||20)*1000))){
     S.parkAlerted=true;
-    childAlarm("CHẾ ĐỘ ĐỖ XE: Vẫn còn người trong xe"+(n===0?" (phát hiện bởi cảm biến PIR — có thể đang khuất camera)":"")+"! Tôi đã bật quạt thông gió, hé cửa sổ và gửi vị trí GPS cho người thân — giải cứu 60 giây vàng bắt đầu!", true);
+    childAlarm("CHẾ ĐỘ ĐỖ XE"+(cfg.parkAuto&&!S.parkAutoAbsence?" (tự động)":"")+": Vẫn còn người trong xe"+(n===0?" (phát hiện bởi cảm biến PIR — có thể đang khuất camera)":"")+"! Tôi đã bật quạt thông gió, hé cửa sổ và gửi vị trí GPS cho người thân — giải cứu 60 giây vàng bắt đầu!", true);
   }
   if(!hasOccupant&&S.parkMode&&!S.parkAlerted) S.parkSince=now;
 }
 function childAlarm(reason, isRescue){
   S.alerts++;
-  $("dangerOverlay").classList.add("show");
+  S.alarmKind="child"; // đồng bộ loại cảnh báo — các luồng khác không được tắt nhầm
+  S.dangerActive=true;  $("dangerOverlay").classList.add("show");
   $("dangerTitle").textContent="CẢNH BÁO TRẺ EM!";
   $("dangerDetail").textContent=reason;
   if(("ontouchstart" in window)||navigator.maxTouchPoints>0) $("call115").style.display="inline-block";
@@ -1736,7 +1943,7 @@ function childAlarm(reason, isRescue){
   beep(800,0.2,0.06); // beep nhẹ trên máy tính thôi
   speak("Cảnh báo! "+reason);
   if(navigator.vibrate) try{ navigator.vibrate([500,150,500,150,500]); }catch(e){}
-  hwSend("RESCUE\n");   // ★ servo MỞ cửa sổ khi phát hiện trẻ em (không còi)
+  if(!isRescue) hwSend("RESCUE\n"); // chỉ gửi khi KHÔNG chạy rescueStartAll (tránh gửi trùng 2 lần)
   if(isRescue){
     // ULTRA: kích hoạt chuỗi giải cứu 60 giây vàng
     rescueStartAll(reason);
@@ -1767,15 +1974,17 @@ $("parkBtn").addEventListener("click",()=>{
   S.parkSince=Date.now(); S.parkAlerted=false;
   if(S.parkMode){
     $("parkBtn").classList.add("danger-on");
-    $("parkBtn").textContent="ĐANG Ở CHẾ ĐỘ ĐỖ XE — bấm để tắt";
+    $("parkBtn").textContent="ĐANG ĐỖ XE (Thủ công) — bấm để tắt";
     speak("Đã bật chế độ đỗ xe. Nếu còn người trong xe, tôi sẽ báo động và bật quạt thông gió.");
-    toast("Chế độ đỗ xe BẬT: rời xe đi, nếu còn người trong xe quá 20 giây sẽ hú còi + bật quạt.");
+    toast("Chế độ đỗ xe BẬT (thủ công): rời xe đi, nếu còn người trong xe quá "+(cfg.parkResSec||20)+" giây sẽ giải cứu.");
     hwSend("PARK ON\n");
   }else{
+    S.parkAutoFired=false; S.parkReturnSince=0; // reset — đỗ tự động kích hoạt lại được lần sau
     $("parkBtn").classList.remove("danger-on");
     $("parkBtn").textContent="Chế độ đỗ xe — tôi đã rời xe";
     toast("Đã tắt chế độ đỗ xe.");
     hwSend("PARK OFF\n");
+    rescueStop(); // tắt luôn timeline giải cứu đang chạy (nếu có)
   }
 });
 $("ardBtn").addEventListener("click", serialConnect);
@@ -1965,6 +2174,9 @@ function onResultsInner(res){
     S.lastFaces=[]; S.closestFaceIdx=0;
     drawOverlay(null,W,H);
     chip("chipFace","AI: mất dấu khuôn mặt","warn");
+    // QUAN TRỌNG: extendedWatch phải chạy CẢ khi không có mặt (n=0) — nếu không,
+    // đỗ xe tự động + PIR sẽ không bao giờ kích hoạt khi tài xế rời khỏi camera!
+    extendedWatch(res, now);
     // CHẾ ĐỘ TRÌNH DIỄN chạy cả khi mất lm (phòng chiếu tối) — không thoát sớm nữa
     if(S.demo&&now<S.demoUntil){
       const demoEye=S.demo==="eye", demoYawn=S.demo==="yawn", demoHead=S.demo==="head";
@@ -1982,10 +2194,13 @@ function onResultsInner(res){
       const stable=S.stableSince&&(now-S.stableSince)>30000;
       // NGẤT chỉ khi: vừa gục/nghiêng đầu mạnh TRƯỚC khi mất mặt, HOẶC mất dấu kéo dài ≥5s
       // (tránh báo oan khi chỉ cúi nhặt đồ/quay gương 1.5s)
+      // KHÔNG báo ngất khi đỗ xe tự động đang đếm vắng mặt mà trước đó không gục + PIR không thấy người
       const longGone=(now-S.faceGoneAt)>=5000;
-      if(S.goneAfterTilt||longGone||(stable&&S.hwPir)){
+      const parkAutoCounting=cfg.parkAuto && !S.parkMode;
+      const pirSeesSomeone=S.hwPir&&hwConnected&&hwLastData&&(now-hwLastData<6000);
+      if((S.goneAfterTilt||longGone||(stable&&pirSeesSomeone)) && !(parkAutoCounting&&!S.goneAfterTilt&&!pirSeesSomeone)){
         S.faintArmed=true;
-        enterFaint("Tôi phát hiện dấu hiệu NGẤT XỨU! Tôi sẽ kêu cứu liên tục và thông báo cho người thân ngay bây giờ!");
+        enterFaint("Tôi phát hiện dấu hiệu NGẤT XỈU! Tôi sẽ kêu cứu liên tục và thông báo cho người thân ngay bây giờ!");
       }
     }
     // KHÔNG tự exitDanger khi mất mặt lâu — đã xác nhận ngất thì kêu cho tới khi có người tắt
@@ -2004,14 +2219,27 @@ function onResultsInner(res){
 
   const m=computeMetrics(lm,W,H);
   if(S.calCollect){ S.calCollect.push(m.earAvg); }
-  // thu dữ liệu chữ ký sinh học
+  // thu dữ liệu chữ ký sinh học — TÁCH THEO PHASE (open/closed/posture) không trộn mẫu
   if(S.bioCollect){
-    S.bioCollect.ear.push(m.earAvg);
-    S.bioCollect.mar.push(m.mar);
-    if(S.bioCollect.tilt.length<60){
+    if(S.calPhase==="open"){
+      // Bước 1: mắt mở — thu EAR nền + MAR chuẩn
+      S.bioCollect.ear.push(m.earAvg);
+      S.bioCollect.mar.push(m.mar);
+    }else if(S.calPhase==="posture"){
+      // Bước 3: tư thế chuẩn — thu tilt (không giới hạn 60 mẫu)
       const tiltRad=Math.atan2(lm[RCHEEK].y-lm[LCHEEK].y, lm[RCHEEK].x-lm[LCHEEK].x);
       S.bioCollect.tilt.push(Math.abs(tiltRad*180/Math.PI));
     }
+    // Bước 2 (closed): không thu vào bioCollect — giá trị lấy riêng qua S.calCollect
+  }
+  // BỘ ĐẾM CHỚP MẮT THẬT (80–400ms) — chạy cả khi không hiệu chuẩn
+  if(!S.blinkTmp){
+    // đang mở → bắt đầu theo dõi khi mắt vừa nhắm
+    if(closedBlinkDetect(m)) S.blinkTmp={start:now};
+  }else if(!closedBlinkDetect(m)){
+    const dur=now-S.blinkTmp.start;
+    if(dur>=80&&dur<=400) S.blinkCount=(S.blinkCount||0)+1;
+    S.blinkTmp=null;
   }
 
   // ---- NHẬN DIỆN KHUÔN MẶT: nhận ra chủ hồ sơ sau khi hiệu chuẩn ----
@@ -2053,8 +2281,9 @@ function onResultsInner(res){
   const medEar=last4.length?last4[Math.floor(last4.length/2)]:m.earAvg;
   S.medEar=medEar;
   // NGƯỠNG NHẮM: nội suy thật giữa mắt mở và mắt nhắm theo độ nhạy
-  // (trước đây chỉ nhân baseline — không dùng calClosed đã đo)
-  const sensRatio={ cao:0.35, chuan:0.50, thap:0.65 }[cfg.eyeSens||"chuan"]||0.50;
+  // ĐÚNG CHIỀU: độ nhạy CAO → ratio lớn (ngưỡng tiến gần mắt mở → dễ báo);
+  // độ nhạy THẤP → ratio nhỏ (ngưỡng sát mắt nhắm → ít báo)
+  const sensRatio={ cao:0.65, chuan:0.50, thap:0.35 }[cfg.eyeSens||"chuan"]||0.50;
   let closeT;
   if(calClosedUse>0){
     closeT=calClosedUse+(baseline-calClosedUse)*sensRatio; // nội suy calClosed → calOpen
@@ -2100,14 +2329,12 @@ function onResultsInner(res){
   }
   if(!closed&&S.eyesClosed){
     const d=(now-S.closedAt)/1000;
-    S.maxClosed=Math.max(S.maxClosed, S.closedAcc+d);
+    S.closedAcc+=d;                    // cộng dồn thời gian nhắm đã qua
+    S.maxClosed=Math.max(S.maxClosed, S.closedAcc);
     S.eyesClosed=false; S.openedAt=now;
   }
   if(S.eyesClosed) S.closedSec=S.closedAcc+(now-S.closedAt)/1000;
-  else if(S.openedAt&&now-S.openedAt<450){
-    // chớp giật ngắn <450ms: cộng dồn để nối liền thời gian nhắm thật (không reset mất)
-    S.closedAcc+=((now-S.openedAt)/1000)*(S.closedAcc>0?0:0); // giữ nguyên hành vi cũ nhưng ghi nhận
-  } else if(S.openedAt&&now-S.openedAt>=450) S.closedAcc=0;
+  else if(S.openedAt&&now-S.openedAt>=450) S.closedAcc=0; // mở đủ lâu → reset chớp giật
 
   S.eyeTimes.push([now,(closed&&frontal)?1:0]); // chỉ tính Perclos khi nhìn thẳng
   while(S.eyeTimes.length&&now-S.eyeTimes[0][0]>60000) S.eyeTimes.shift();
@@ -2154,10 +2381,11 @@ function onResultsInner(res){
   while(S.distractTimes.length&&now-S.distractTimes[0]>300000) S.distractTimes.shift();
 
   // --- tư thế đầu: ngất xỉu — tilt cá nhân +25° nếu có hồ sơ, ngưỡng chung 35° nếu không ---
+  // BỎ m.pitch<0.30 (ngẩng đầu nhìn gương trần báo nhầm) — chỉ giữ gục xuống và nghiêng sâu
   const tiltRad=Math.atan2(lm[RCHEEK].y-lm[LCHEEK].y, lm[RCHEEK].x-lm[LCHEEK].x);
   S.tiltDeg=Math.abs(tiltRad*180/Math.PI);
   const tiltLimit=prof&&prof.tiltBase!=null?(prof.tiltBase+25):35;
-  const tiltNow=S.tiltDeg>tiltLimit||m.pitch<0.30||m.pitch>0.80;
+  const tiltNow=S.tiltDeg>tiltLimit||m.pitch>0.80;
   if(tiltNow&&!S.tiltActive){ S.tiltActive=true; S.tiltStart=now; }
   if(!tiltNow) S.tiltActive=false;
   const faintPose=S.tiltActive&&(now-S.tiltStart)>=1200;
@@ -2197,14 +2425,18 @@ function onResultsInner(res){
   const danger=S.eyesClosed&&S.closedSec>=cfg.eyeSec || S.fatigue>=70 || cv.n>=3;
   const warn=!danger&&(S.fatigue>=40 || S.yawnTimes.length>=1 || cv.n===2);
 
+  // ƯU TIÊN CẢNH BÁO: cháy/ngất/trẻ em có mức cao hơn ngủ gật.
+  // exitDanger từ luồng mắt CHỈ tắt khi loại cảnh báo đang mở là ngủ gật (S.alarmKind==="sleep").
+  // Cháy (alarmKind="fire"), ngất ("faint"), trẻ ("child") phải do điều kiện riêng của nó tắt.
+  const canAutoExitSleep=!S.alarmKind||S.alarmKind==="sleep";
   if(danger && !S.calibrating){ // hiệu chuẩn đang nhắm mắt đo mẫu — không được kích báo động
     if(!S.dangerActive&&now>S.snoozeUntil) enterDanger(now);
-    else if(S.dangerActive){
+    else if(S.dangerActive&&(!S.alarmKind||S.alarmKind==="sleep")){ // chỉ nói tiếp nếu đang là cảnh báo ngủ gật
       if(now-S.lastVoice.danger>8000){ speak("Cảnh báo! Bạn đang buồn ngủ. Hãy dừng xe và nghỉ ngơi ngay!"); S.lastVoice.danger=now; }
       if(now-S.lastTG>45000){ tgSendClip("🚨 LÊ PHONG: Tài xế VẪN BUỒN NGỦ lúc "+new Date().toLocaleTimeString("vi-VN")+". Vui lòng liên hệ ngay!"); S.lastTG=now; }
     }
-  } else if(S.dangerActive){
-    exitDanger();
+  } else if(S.dangerActive&&canAutoExitSleep){
+    exitDanger(); // chỉ tắt cảnh báo NGỦ GẬT khi mắt mở — cháy/ngất/trẻ không bị đè tắt
   }
   // CẢNH BÁO SỚM (1 điểm hiệu): ngáp 1 lần hoặc mệt mỏi 25-39
   if(!danger&&S.level==="SAFE"&&(S.fatigue>=25||S.yawnTimes.length>=1)&&now-S.lastVoice.warn>90000&&S.fatigue<40){
@@ -2239,7 +2471,9 @@ function onResultsInner(res){
 
 function resetTimers(now){
   S.eyesClosed=false; S.closedSec=0; S.mouthOpen=false; S.headOut=false;
-  if(S.dangerActive) exitDanger();
+  // CHỈ tắt báo động NGỦ GẬT khi reset timer — cháy/ngất/trẻ em không bị đè tắt
+  if(S.dangerActive&&(!S.alarmKind||S.alarmKind==="sleep")) exitDanger();
+  // GIỮ NGUYÊN chế độ đỗ xe khi autoRecover (camera lag không được tắt đỗ xe!)
 }
 
 // ---------- cảnh báo ----------
@@ -2267,7 +2501,7 @@ $("saveFaceBtn").addEventListener("click", async ()=>{
 });
 
 function enterDanger(now){
-  S.dangerActive=true; S.alerts++; S.lastVoice.danger=now; S.lastTG=now;
+  S.dangerActive=true; S.alarmKind="sleep"; S.alerts++; S.lastVoice.danger=now; S.lastTG=now;
   $("dangerOverlay").classList.add("show");
   $("dangerTitle").textContent="NGỦ GẬT!";
   $("dangerDetail").textContent="Mắt đã nhắm "+S.closedSec.toFixed(1)+" giây! Tôi khuyên bạn dừng xe và nghỉ ngơi ngay — tôi sẽ tiếp tục theo dõi.";
@@ -2283,10 +2517,10 @@ function enterDanger(now){
   addLog("CẢNH BÁO NGỦ GẬT","Mắt nhắm "+S.closedSec.toFixed(1)+" giây — đã phát cảnh báo"+who, clipBestFrame());
 }
 function enterFaint(reason){
-  S.dangerActive=true; S.alerts++; S.faintFired=true;
+  S.dangerActive=true; S.alarmKind="faint"; S.alerts++; S.faintFired=true;
   S.lastVoice.danger=Date.now(); S.lastTG=Date.now();
   $("dangerOverlay").classList.add("show");
-  $("dangerTitle").textContent="KHẨN CẤP!";
+  $("dangerTitle").textContent="KHẨN CẤP — NGẤT XỈU!";
   $("dangerDetail").textContent=reason;
   if(("ontouchstart" in window)||navigator.maxTouchPoints>0) $("call115").style.display="inline-block";
   alarmStart();
@@ -2308,6 +2542,7 @@ function fireAlarm(title, reason){
   S.alerts++;
   S.lastVoice.danger=Date.now(); S.lastTG=Date.now();
   S.dangerActive=true; S.alarmKind="fire";
+  // cập nhật tiêu đề CHỈ khi overlay chưa mở — nếu đang mở (vd cảnh báo ngất) thì không đè
   if(!$("dangerOverlay").classList.contains("show")){
     $("dangerTitle").textContent=title;
     $("dangerDetail").textContent=reason;
@@ -2321,7 +2556,7 @@ function fireAlarm(title, reason){
   tgSendClip("🔥 KHẨN CẤP LÊ PHONG: "+reason+" "+clipTimelineText()+" Thời gian: "+new Date().toLocaleTimeString("vi-VN")+" (Video + GPS đính kèm)");
 }
 function exitDanger(){
-  S.dangerActive=false;
+  S.dangerActive=false; S.alarmKind=null;
   alarmStop();
   stopSpeak();
   $("dangerOverlay").classList.remove("show");
@@ -2330,26 +2565,27 @@ function exitDanger(){
 }
 $("stopAlarmBtn").addEventListener("click",()=>{
   alarmStop(); stopSpeak(); $("dangerOverlay").classList.remove("show");
-  S.dangerActive=false; ardu("S"); ardu("F"); // tắt còi + quạt
+  S.dangerActive=false; S.alarmKind=null; ardu("S"); ardu("F"); // tắt còi + quạt
   rescueStop(); // dừng timeline giải cứu
   const now=Date.now();
   // chờ ngắn 8 giây để người lái tắt báo động xong, sau đó giám sát tiếp tục.
-  // KHÔNG chờ 3 phút: nếu vẫn nhắm mắt/nlíu mệt, báo động kêu lại NGAY.
+  // KHÔNG chờ 3 phút: nếu vẫn nhắm mắt/rất mệt, báo động kêu lại NGAY.
   S.hwFlameSil=now+8000; S.hwSmokeSil=now+8000; S.tempSil=now+8000; S.childSil=now+8000;
   S.snoozeUntil=now+8000; // ngủ gật tạm lặng 8 giây — vẫn ngủ thì kêu lại luôn
-  S.hwSmokeAlarm=false; S.hwFlameAlarm=false; S.tempAlerted=false; S.paxAlerted=true;
+  S.hwSmokeAlarm=false; S.hwFlameAlarm=false; S.tempAlerted=false;
+  // KHÔNG gán S.paxAlerted=true — cảnh báo trẻ em vẫn hoạt động sau khi tắt báo động
   S.fireFired=false; S.faintFired=false; S.skFired=false;
   S.tiltActive=false; S.skewActive=false;
   S.closedSec=0; S.eyesClosed=false; // đếm lại từ đầu — vẫn nhắm là báo lại ngay
   S.eyeTimes=[]; S.fatigue=0;        // reset PERCLOS 60s + chỉ số mệt — hết 8s không báo lại oan khi đã tỉnh
   S.closedSinceMs=0; S.closedMs=0; S.openSinceMs=0; S.openMs=0;
-  if(driveAudio) stopDriveMusic();   // dừng nhạc chống buồn ngủ khi tắt báo động
+  if(musicCur) musicStop(); // dừng nhạc chống buồn ngủ khi tắt báo động
   toast("Đã tắt báo động. Nếu vẫn ngủ/mệt, cảnh báo sẽ kêu lại ngay sau 8 giây!");
 });
 $("snoozeBtn").addEventListener("click",()=>{
   S.snoozeUntil=Date.now()+8000;
   alarmStop(); stopSpeak(); $("dangerOverlay").classList.remove("show");
-  S.dangerActive=false; ardu("S");
+  S.dangerActive=false; S.alarmKind=null; ardu("S");
   S.closedSec=0; S.eyesClosed=false;
   toast("Tạm lặng 8 giây. Nếu vẫn buồn ngủ, cảnh báo sẽ kêu lại ngay!");
 });
@@ -2442,15 +2678,22 @@ function drawSpark(){
 }
 
 // ---------- chế độ trình diễn ----------
+// Demo CHỈ diễn trên máy tính — KHÔNG gửi Telegram thật, KHÔNG tăng cảnh báo thật.
+// Muốn demo có Telegram thật: bật ô tích "Cho phép demo gửi Telegram" trong Cài đặt.
+function demoSendTG(text){
+  if($("cDemoTG")&&$("cDemoTG").checked) tgSendClip(text);
+}
 function setDemo(kind){
-  S.demo=kind; S.demoUntil=Date.now()+4000;
-  toast("Đang giả lập trong 4 giây — hãy nhìn đồng hồ mệt mỏi.");
+  // thời gian demo theo ngưỡng: nhắm mắt = eyeSec+1s (đủ kích báo động), ngáp = yawnSec+2s, đầu = headSec+1s
+  const dur=(kind==="eye"?cfg.eyeSec+1:kind==="yawn"?cfg.yawnSec+2:kind==="head"?cfg.headSec+1:4)*1000;
+  S.demo=kind; S.demoUntil=Date.now()+dur;
+  toast("Đang giả lập trong "+Math.round(dur/1000)+" giây — hãy nhìn đồng hồ mệt mỏi.");
 }
 $("demoEye").addEventListener("click",()=>setDemo("eye"));
 $("demoYawn").addEventListener("click",()=>setDemo("yawn"));
 $("demoHead").addEventListener("click",()=>setDemo("head"));
-$("demoFire").addEventListener("click",()=>{ fireAlarm("CẢNH BÁO CHÁY!","GIẢ LẬP: Phát hiện cháy/khói trên xe! Tôi sẽ kiểm tra và hướng dẫn xử lý ngay!"); addLog("CẢNH BÁO CHÁY (giả lập)","Trình diễn chức năng phát hiện cháy", snapshot()); });
-$("demoChild").addEventListener("click",()=>{ childAlarm("GIẢ LẬP: Trẻ nhỏ đã ngồi trong xe quá lâu! Tôi sẽ bật quạt thông gió và báo người thân ngay!"); addLog("CẢNH BÁO TRẺ EM (giả lập)","Trình diễn chức năng bảo vệ trẻ em", snapshot()); });
+$("demoFire").addEventListener("click",()=>{ fireAlarm("CẢNH BÁO CHÁY!","GIẢ LẬP: Phát hiện cháy/khói trên xe! Tôi sẽ kiểm tra và hướng dẫn xử lý ngay!"); demoSendTG("🔥 LÊ PHONG (GIẢ LẬP): Phát hiện cháy/khói trên xe!"+gpsLinkText()); addLog("CẢNH BÁO CHÁY (giả lập)","Trình diễn chức năng phát hiện cháy", snapshot()); });
+$("demoChild").addEventListener("click",()=>{ childAlarm("GIẢ LẬP: Trẻ nhỏ đã ngồi trong xe quá lâu! Tôi sẽ bật quạt thông gió và báo người thân ngay!"); demoSendTG("🚨 LÊ PHONG (GIẢ LẬP): Trẻ nhỏ đã ngồi trong xe quá lâu!"+gpsLinkText()); addLog("CẢNH BÁO TRẺ EM (giả lập)","Trình diễn chức năng bảo vệ trẻ em", snapshot()); });
 
 // ---------- canh giác + tự phục hồi ----------
 setInterval(()=>{
@@ -2467,7 +2710,7 @@ function autoRecover(reason){
   S.recovering=true; S.recoverTries=0;
   S.running=false; stopSpeak(); alarmStop();
   if(S.dangerActive){ S.dangerActive=false; $("dangerOverlay").classList.remove("show"); ardu("S"); }
-  if(S.parkMode){ S.parkMode=false; $("parkBtn").classList.remove("danger-on"); $("parkBtn").textContent="Chế độ đỗ xe — tôi đã rời xe"; }
+  // GIỮ NGUYÊN chế độ đỗ xe khi camera lag/tự khôi phục — đỗ xe không được tắt oan
   $("camHint").classList.remove("hide");
   $("camHint").querySelector("p").innerHTML=reason+" Đang tự khởi động lại…";
   $("startBtn").textContent="Đang tự khởi động lại…";
@@ -2559,6 +2802,18 @@ $("tgHelp").addEventListener("click",()=>{
   b.style.display=(b.style.display==="none")?"block":"none";
 });
 $("cChild").addEventListener("change",e=>{ cfg.child=e.target.checked; saveCfg(); });
+$("cParkAuto").checked=!!cfg.parkAuto;
+$("cParkAuto").addEventListener("change",e=>{ cfg.parkAuto=e.target.checked; saveCfg(); toast(e.target.checked?"Đã bật ĐỖ XE TỰ ĐỘNG — tự kích hoạt khi vắng tài xế đủ thời gian.":"Đã tắt đỗ xe tự động — chỉ dùng nút thủ công."); });
+$("sParkAuto").value=cfg.parkAutoSec||30;
+$("sParkAuto").addEventListener("input",e=>{ cfg.parkAutoSec=parseInt(e.target.value); $("vParkAuto").textContent=cfg.parkAutoSec>=60?(Math.floor(cfg.parkAutoSec/60)+" phút"+(cfg.parkAutoSec%60?" "+(cfg.parkAutoSec%60)+"s":"")):cfg.parkAutoSec+" giây"; saveCfg(); });
+$("vParkAuto").textContent=(cfg.parkAutoSec||30)>=60?(Math.floor((cfg.parkAutoSec||30)/60)+" phút"+((cfg.parkAutoSec||30)%60?" "+((cfg.parkAutoSec||30)%60)+"s":"")):(cfg.parkAutoSec||30)+" giây";
+$("sParkRes").value=cfg.parkResSec||20;
+$("sParkRes").addEventListener("input",e=>{ cfg.parkResSec=parseInt(e.target.value); $("vParkRes").textContent=cfg.parkResSec+" giây"; saveCfg(); });
+$("vParkRes").textContent=(cfg.parkResSec||20)+" giây";
+$("cParkPir").checked=cfg.parkPir!==false;
+$("cParkPir").addEventListener("change",e=>{ cfg.parkPir=e.target.checked; saveCfg(); });
+$("cParkReturn").checked=cfg.parkReturn!==false;
+$("cParkReturn").addEventListener("change",e=>{ cfg.parkReturn=e.target.checked; saveCfg(); });
 $("sChild").addEventListener("input",e=>{ cfg.childMin=parseInt(e.target.value); $("vChild").textContent=cfg.childMin+" phút"; saveCfg(); });
 $("vChild").textContent=cfg.childMin+" phút";
 $("beltMode").addEventListener("change",e=>{ cfg.beltMode=e.target.value; saveCfg(); });
@@ -2592,10 +2847,17 @@ $("csvBtn").addEventListener("click",()=>{
       rows.push(["","MAR chuan",String(p.marBase||"")]);
     }
   }
-  const csv="﻿"+rows.map(r=>r.map(c=>'"'+(c||"")+'"').join(",")).join("\r\n");
+  const csv="﻿"+rows.map(r=>r.map(c=>{
+    let v=String(c||"").replace(/"/g,"'").replace(/[\r\n]+/g," ");
+    // chống công thức Excel độc hại: các ký tự =, +, -, @ đầu ô được thoát bằng '
+    if(/^[=+\-@]/.test(v)) v="'"+v;
+    return '"'+v+'"';
+  }).join(",")).join("\r\n");
+  const csvUrl=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.href=csvUrl;
   a.download="BaoCao_LePhong.csv"; a.click();
+  setTimeout(()=>{ try{ URL.revokeObjectURL(csvUrl); }catch(e){} },5000);
   toast("Đã xuất báo cáo — mở bằng Excel được luôn.");
 });
 
@@ -2604,6 +2866,8 @@ $("resetBtn").addEventListener("click",()=>{
   if(!confirm("Đặt lại toàn bộ số liệu chuyến đi này?")) return;
   S.alerts=0; S.yawns=0; S.maxClosed=0; S.events=[]; S.yawnTimes=[]; S.distractTimes=[];
   S.eyeTimes=[]; S.fatigue=0; S.restReminded=false; S.tripStart=S.started?Date.now():0;
+  S.sparkData=[]; S.earHold=0; S.skewCal=0; S.skewCalN=0; S.idVerifiedOnce=false; // reset đủ các biến
+  S.closedSinceMs=0; S.closedMs=0; S.openSinceMs=0; S.openMs=0; S.closedAcc=0;
   $("logBody").innerHTML="<tr><td class='empty' colspan='3'>Chưa có sự kiện nào.</td></tr>";
   toast("Đã đặt lại chuyến đi.");
 });
